@@ -64,7 +64,8 @@ npm run preview   # testa localmente o build de produção
 
 O deploy é **automático** a cada push na branch `main` via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml):
 1. Instala dependências (`npm ci`), roda testes (`npm test`) e build (`npm run build`).
-2. Publica `dist/` como artefato oficial do GitHub Pages (`actions/upload-pages-artifact` + `actions/deploy-pages`) — sem branch `gh-pages` e sem poluir `main` com código compilado.
-3. O `base` do Vite usa `GITHUB_REPOSITORY` automaticamente (`/<nome-do-repo>/`), portanto forks também publicam sem configuração extra.
+2. Publica **apenas o conteúdo de `dist/`** na branch `gh-pages` (um único commit limpo por deploy, via `git` puro com `GITHUB_TOKEN`) — a `main` nunca recebe código compilado.
+3. O `base` do Vite usa `GITHUB_REPOSITORY` automaticamente (`/<nome-do-repo>/`), portanto forks também publicam sem editar código.
+4. Motivo dessa escolha (branch `gh-pages` em vez de artefato oficial): documentado em [ADR-006](docs/DECISIONS.md#adr-006--deploy-no-github-pages-publicando-dist-na-branch-gh-pages).
 
-Para ativar em um fork: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+Para ativar em um fork em **Settings → Pages**: escolha *Deploy from a branch*, branch `gh-pages` / `/ (root)` (no GitHub.com público, criar a branch `gh-pages` já ativa isso automaticamente).

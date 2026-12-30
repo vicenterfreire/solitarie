@@ -37,8 +37,8 @@ Cada task tem escopo pequeno e um critério objetivo de pronto ("Done"). Use est
 
 ## Fase 4 — Publicação (concluída / em validação na pipeline)
 - [x] **T10. Workflows CI/CD**
-  - Escopo: `.github/workflows/deploy.yml` (Pages via artefato) e `.github/workflows/ci.yml` (PRs).
-  - Pronto quando: push na `main` publica `dist/` em `https://<usuario>.github.io/solitarie/`.
+  - Escopo: `.github/workflows/deploy.yml` (build + testes + publicação de `dist/` na branch `gh-pages`) e `.github/workflows/ci.yml` (PRs).
+  - Pronto quando: push na `main` publica em `https://vicenterfreire.github.io/solitarie/`.
 - [x] **T11. Versionamento e repositório remoto**
   - Escopo: `git init`, commits pequenos e semânticos, repositório público via `gh repo create`.
   - Pronto quando: `main` sincronizada e Pages ativo.

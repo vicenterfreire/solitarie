@@ -61,5 +61,6 @@ npm run dev       # servidor local em http://localhost:5173
 7. Faça commit pequeno e descritivo.
 
 ## Como publicar
-- Push na branch `main` dispara `.github/workflows/deploy.yml` (testes → build → GitHub Pages).
+- Push na branch `main` dispara `.github/workflows/deploy.yml`: roda testes, gera `dist/` e publica apenas o conteúdo de `dist/` na branch `gh-pages` (commit órfão único via force push com `GITHUB_TOKEN`).
+- O GitHub Pages está configurado como `build_type: legacy` com fonte na branch `gh-pages` (habilitado automaticamente ao criar essa branch). Não mude para artefato sem antes habilitar "GitHub Actions" em Settings → Pages.
 - Pull requests disparam `.github/workflows/ci.yml` (testes + build, sem deploy).

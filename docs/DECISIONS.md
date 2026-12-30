@@ -56,14 +56,21 @@ Registro leve das decisões importantes e seus trade-offs. Formato inspirado em 
   3. Diferencia clique de arraste por limiar de 8 px e duplo clique por janela de 350 ms.
 - **Consequências:** Hit-test é uma função pura testável em Node (`tests/layout.test.ts`), arraste de pilha inteira funciona naturalmente e não há conflito de eventos com botões.
 
-## ADR-006 — Deploy no GitHub Pages via GitHub Actions (artefato oficial)
+## ADR-006 — Deploy no GitHub Pages publicando `dist/` na branch `gh-pages`
 
-- **Contexto:** Publicar página estática usando GitHub Pages, com versionamento limpo no perfil do usuário.
+- **Contexto:** Publicar página estática usando GitHub Pages de forma 100% automatizada pelo agente, com versionamento limpo no perfil do usuário.
+- **Restrição encontrada na prática:** O token `GH_TOKEN` da sessão é um **fine-grained PAT** sem permissão de criação de site no Pages (`POST /repos/{owner}/{repo}/pages` retorna `403 Resource not accessible by personal access token`). A ação oficial `actions/deploy-pages` exige que o Pages já esteja habilitado com fonte "GitHub Actions", o que exigiria intervenção manual do usuário nas Settings ou um PAT com escopo extra.
 - **Decisão:**
-  - Usar workflow oficial com `actions/upload-pages-artifact` + `actions/deploy-pages` disparado em push na `main`.
-  - Habilitar Pages com `build_type: "workflow"` (source = GitHub Actions), **sem criar branch `gh-pages`**.
-  - `base` do Vite em produção é derivado automaticamente de `GITHUB_REPOSITORY` (`/${repo}/`), o que também faz forks funcionarem sem editar código.
-- **Consequências:** Branch `main` recebe apenas código-fonte e código gerado nunca é commitado. O workflow roda `npm test` antes de publicar: se a regra do jogo quebrar, o deploy não acontece.
+  - Usar **branch `gh-pages`** (`build_type: "legacy"`, fonte branch `gh-pages` raiz). Em repositórios públicos, **criar/push na branch `gh-pages` habilita o GitHub Pages automaticamente** — validado na prática neste repositório.
+  - O workflow `.github/workflows/deploy.yml` roda `npm test` e `npm run build` e publica **apenas o conteúdo de `dist/`** na branch `gh-pages` como um commit órfão único (force push via `GITHUB_TOKEN` com `permissions: contents: write`), usando apenas `git` puro — **zero actions de terceiros**.
+  - `base` do Vite em produção é derivado automaticamente de `GITHUB_REPOSITORY` (`/${repo}/`), o que faz forks funcionarem sem editar código.
+- **Alternativas consideradas:**
+  - Artefato oficial (`upload-pages-artifact` + `deploy-pages`): arquitetura moderna, mas bloqueada pelo escopo do PAT para habilitar Pages sem clique manual.
+  - `peaceiris/actions-gh-pages`: funciona bem, mas adiciona dependência externa desnecessária quando um script bash de ~8 linhas resolve (KISS e segurança da cadeia de suprimentos).
+- **Consequências:**
+  - Branch `main` contém **somente código-fonte**; `gh-pages` contém apenas o build mais recente (sem inchar histórico com bundles).
+  - Se `npm test` ou `npm run build` falhar, nada é publicado.
+  - `ci.yml` continua validando `pull_request` (sem permissão de escrita nem deploy).
 
 ## ADR-007 — Boas práticas de desenvolvimento agêntico
 
