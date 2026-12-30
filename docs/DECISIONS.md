@@ -71,6 +71,7 @@ Registro leve das decisões importantes e seus trade-offs. Formato inspirado em 
   - Branch `main` contém **somente código-fonte**; `gh-pages` contém apenas o build mais recente (sem inchar histórico com bundles).
   - Se `npm test` ou `npm run build` falhar, nada é publicado.
   - `ci.yml` continua validando `pull_request` (sem permissão de escrita nem deploy).
+  - Usamos `concurrency: { group: deploy-gh-pages, cancel-in-progress: true }`: caso um run fique preso em estado inconsistente `queued`/`pending` no GitHub Actions (bug observado na plataforma em dez/2026), pushes subsequentes cancelam o run preso em vez de esperar indefinidamente por um lock de concorrência.
 
 ## ADR-007 — Boas práticas de desenvolvimento agêntico
 
