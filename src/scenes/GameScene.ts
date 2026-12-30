@@ -1,26 +1,17 @@
 import Phaser from "phaser";
-import { findHint, getSourceCards, isValidMove } from "../model/klondike";
+import { TABLEAU_COLUMNS, findHint, getSourceCards, isValidMove } from "../model/klondike";
 import { Card, GameState, MoveSource, MoveTarget, SUITS, cardId } from "../model/types";
+import { GameClock, formatDuration } from "../services/GameClock";
 import { GameController } from "../services/GameController";
 import { CardView } from "../view/CardView";
 import {
-  BOARD_HEIGHT,
-  BOARD_WIDTH,
-  CARD_HEIGHT,
-  CARD_WIDTH,
+  BoardLayout,
   FOUNDATION_ORDER,
   Point,
   Rect,
-  STOCK_RECT,
-  TABLEAU_Y,
-  WASTE_RECT,
-  columnX,
   containsPoint,
-  foundationRect,
+  createBoardLayout,
   hitTestBoard,
-  tableauPositionsAt,
-  tableauSlotRect,
-  wastePositions,
 } from "../view/layout";
 import {
   CARD_BACK_KEY,
@@ -35,6 +26,8 @@ import { ButtonHandle, createButton } from "../view/ui";
 const DRAG_THRESHOLD_PX = 8;
 const DOUBLE_CLICK_MS = 350;
 const DRAG_BASE_DEPTH = 3000;
+const HEADER_DEPTH = 1500;
+const BUTTON_SIZES = { newGame: 118, undo: 100, hint: 76 } as const;
 
 interface DragItem {
   view: CardView;
@@ -52,20 +45,36 @@ interface DragSession {
 
 export class GameScene extends Phaser.Scene {
   private readonly controller = new GameController();
+  private readonly clock = new GameClock();
   private readonly cardViews = new Map<string, CardView>();
   private readonly positions = new Map<string, Point>();
+  private layout!: BoardLayout;
 
+  private feltBg!: Phaser.GameObjects.Image;
   private stockSlotImage!: Phaser.GameObjects.Image;
+  private wasteSlotImage!: Phaser.GameObjects.Image;
+  private readonly foundationSlotImages: Phaser.GameObjects.Image[] = [];
+  private readonly tableauSlotImages: Phaser.GameObjects.Image[] = [];
   private stockInfoText!: Phaser.GameObjects.Text;
+
+  private titleText!: Phaser.GameObjects.Text;
   private movesText!: Phaser.GameObjects.Text;
+  private timerText!: Phaser.GameObjects.Text;
+  private helpText!: Phaser.GameObjects.Text;
+  private newGameButton!: ButtonHandle;
   private undoButton!: ButtonHandle;
+  private hintButton!: ButtonHandle;
+
   private highlightGraphics!: Phaser.GameObjects.Graphics;
   private hintGraphics!: Phaser.GameObjects.Graphics;
   private toastText!: Phaser.GameObjects.Text;
   private toastBg!: Phaser.GameObjects.Graphics;
   private toastContainer!: Phaser.GameObjects.Container;
   private winContainer!: Phaser.GameObjects.Container;
+  private winBlocker!: Phaser.GameObjects.Graphics;
+  private winPanelGroup!: Phaser.GameObjects.Container;
   private winMovesText!: Phaser.GameObjects.Text;
+  private winTimeText!: Phaser.GameObjects.Text;
 
   private press: DragSession | null = null;
   private stockPressed = false;
@@ -77,8 +86,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.layout = createBoardLayout(this.scale.gameSize.width, this.scale.gameSize.height);
+    this.clock.startNewGame();
     ensureTextures(this);
-    this.add.image(0, 0, FELT_BG_KEY).setOrigin(0, 0).setDepth(-10);
+
+    this.feltBg = this.add.image(0, 0, FELT_BG_KEY).setOrigin(0, 0).setDepth(-10).setDisplaySize(this.layout.width, this.layout.height);
 
     this.createSlots();
     this.createHeader();
@@ -90,69 +102,132 @@ export class GameScene extends Phaser.Scene {
     this.createWinOverlay();
     this.bindInput();
 
+    this.time.addEvent({ delay: 500, loop: true, callback: () => this.refreshTimerText() });
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.handleResize, this);
+
     this.unsubscribe = this.controller.subscribe((state) => this.syncFromState(state));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.scale.off(Phaser.Scale.Events.RESIZE, this.handleResize, this);
       this.unsubscribe?.();
       this.unsubscribe = null;
     });
   }
 
   private createSlots(): void {
-    const placeSlot = (key: string, rect: Rect): Phaser.GameObjects.Image =>
-      this.add.image(rect.x, rect.y, key).setOrigin(0, 0).setDisplaySize(CARD_WIDTH, CARD_HEIGHT).setDepth(0);
+    const makeSlot = (key: string): Phaser.GameObjects.Image =>
+      this.add.image(0, 0, key).setOrigin(0, 0).setDepth(0);
 
-    this.stockSlotImage = placeSlot(SLOT_KEY, STOCK_RECT);
-    placeSlot(SLOT_KEY, WASTE_RECT);
+    this.stockSlotImage = makeSlot(SLOT_KEY);
+    this.wasteSlotImage = makeSlot(SLOT_KEY);
 
     for (const suit of FOUNDATION_ORDER) {
-      placeSlot(foundationSlotTextureKey(suit), foundationRect(suit));
+      this.foundationSlotImages.push(makeSlot(foundationSlotTextureKey(suit)));
     }
 
-    for (let col = 0; col < 7; col += 1) {
-      placeSlot(SLOT_KEY, tableauSlotRect(col));
+    for (let col = 0; col < TABLEAU_COLUMNS; col += 1) {
+      this.tableauSlotImages.push(makeSlot(SLOT_KEY));
     }
 
     this.stockInfoText = this.add
-      .text(STOCK_RECT.x + CARD_WIDTH / 2, STOCK_RECT.y + CARD_HEIGHT + 20, "", {
+      .text(0, 0, "", {
         fontFamily: "system-ui, sans-serif",
         fontSize: "14px",
         color: "#d1fae5",
       })
       .setOrigin(0.5)
-      .setDepth(1500);
+      .setDepth(HEADER_DEPTH);
+
+    this.positionSlots();
+  }
+
+  private positionSlots(): void {
+    const { cardWidth, cardHeight } = this.layout;
+    const place = (image: Phaser.GameObjects.Image, rect: Rect) => {
+      image.setPosition(rect.x, rect.y).setDisplaySize(cardWidth, cardHeight);
+    };
+
+    place(this.stockSlotImage, this.layout.stockRect);
+    place(this.wasteSlotImage, this.layout.wasteRect);
+    FOUNDATION_ORDER.forEach((suit, i) => place(this.foundationSlotImages[i], this.layout.foundationRect(suit)));
+    this.tableauSlotImages.forEach((image, col) => place(image, this.layout.tableauSlotRect(col)));
+
+    this.stockInfoText
+      .setFontSize(Math.round(Math.min(15, Math.max(10, cardWidth * 0.13))))
+      .setPosition(this.layout.stockRect.x + cardWidth / 2, this.layout.stockRect.y + cardHeight + Math.max(12, cardHeight * 0.1));
   }
 
   private createHeader(): void {
-    this.add
-      .text(32, 24, "Paciência Klondike", {
-        fontFamily: "system-ui, -apple-system, Segoe UI, sans-serif",
-        fontSize: "26px",
-        fontStyle: "bold",
-        color: "#ecfdf5",
-      })
-      .setDepth(1500);
+    const baseStyle: Phaser.Types.GameObjects.Text.TextStyle = {
+      fontFamily: "system-ui, -apple-system, Segoe UI, sans-serif",
+      color: "#ecfdf5",
+    };
+
+    this.titleText = this.add
+      .text(0, 0, "Paciência Klondike", { ...baseStyle, fontSize: "26px", fontStyle: "bold" })
+      .setDepth(HEADER_DEPTH);
 
     this.movesText = this.add
-      .text(322, 30, "Jogadas: 0", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "16px",
-        color: "#a7f3d0",
-      })
-      .setDepth(1500);
+      .text(0, 0, "Jogadas: 0", { ...baseStyle, fontSize: "16px", color: "#a7f3d0" })
+      .setDepth(HEADER_DEPTH);
 
-    this.add
-      .text(452, 32, "Arraste cartas  •  Duplo clique → fundação", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "13px",
-        color: "#d1fae5",
-      })
+    this.timerText = this.add
+      .text(0, 0, "Tempo: 00:00", { ...baseStyle, fontSize: "16px", color: "#fde047", fontStyle: "bold" })
+      .setDepth(HEADER_DEPTH);
+
+    this.helpText = this.add
+      .text(0, 0, "Arraste cartas  •  Duplo clique → fundação", { ...baseStyle, fontSize: "13px", color: "#d1fae5" })
       .setAlpha(0.85)
-      .setDepth(1500);
+      .setDepth(HEADER_DEPTH);
 
-    createButton(this, 716, 14, 122, 38, "Novo jogo", () => this.controller.newGame()).container.setDepth(1500);
-    this.undoButton = createButton(this, 848, 14, 106, 38, "Desfazer", () => this.controller.undo());
-    this.undoButton.container.setDepth(1500);
-    createButton(this, 964, 14, 104, 38, "Dica", () => this.showHint()).container.setDepth(1500);
+    this.newGameButton = createButton(this, 0, 0, BUTTON_SIZES.newGame, 36, "Novo jogo", () => this.startNewGame());
+    this.undoButton = createButton(this, 0, 0, BUTTON_SIZES.undo, 36, "Desfazer", () => this.controller.undo());
+    this.hintButton = createButton(this, 0, 0, BUTTON_SIZES.hint, 36, "Dica", () => this.showHint());
+
+    for (const button of [this.newGameButton, this.undoButton, this.hintButton]) {
+      button.container.setDepth(HEADER_DEPTH);
+    }
+
+    this.positionHeader();
+  }
+
+  private positionHeader(): void {
+    const w = this.layout.width;
+    const isWide = w >= 980;
+    const isMedium = w >= 680 && w < 980;
+    const isSmall = w < 680;
+
+    this.titleText.setText(isSmall ? "Paciência" : "Paciência Klondike");
+    this.newGameButton.setLabel(isSmall ? "Novo" : "Novo jogo");
+    this.helpText.setVisible(false);
+
+    const margin = isSmall ? 10 : 20;
+    const buttonScale = isWide ? 1 : isMedium ? 0.86 : 0.74;
+    const gap = isWide ? 10 : 8;
+    const buttonY = isWide ? 14 : 10;
+
+    const hintX = w - margin - BUTTON_SIZES.hint * buttonScale;
+    const undoX = hintX - gap - BUTTON_SIZES.undo * buttonScale;
+    const newX = undoX - gap - BUTTON_SIZES.newGame * buttonScale;
+
+    this.hintButton.container.setPosition(hintX, buttonY).setScale(buttonScale);
+    this.undoButton.container.setPosition(undoX, buttonY).setScale(buttonScale);
+    this.newGameButton.container.setPosition(newX, buttonY).setScale(buttonScale);
+
+    if (isWide) {
+      this.titleText.setFontSize(26).setPosition(margin, 16);
+      this.movesText.setFontSize(16).setPosition(this.titleText.x + this.titleText.width + 24, 23);
+      this.timerText.setFontSize(16).setPosition(this.movesText.x + this.movesText.width + 20, 23);
+      const helpX = this.timerText.x + this.timerText.width + 24;
+      if (helpX + this.helpText.width < newX - 20) {
+        this.helpText.setPosition(helpX, 26).setVisible(true);
+      }
+    } else {
+      this.titleText.setFontSize(isSmall ? 17 : 20).setPosition(margin, 8);
+      const statsY = isSmall ? 38 : 42;
+      const statsSize = isSmall ? 12 : 14;
+      this.movesText.setFontSize(statsSize).setPosition(margin, statsY);
+      this.timerText.setFontSize(statsSize).setPosition(this.movesText.x + this.movesText.width + 14, statsY);
+    }
   }
 
   private createCardViews(): void {
@@ -176,25 +251,27 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.toastContainer = this.add
-      .container(BOARD_WIDTH / 2, BOARD_HEIGHT - 16, [this.toastBg, this.toastText])
+      .container(this.layout.width / 2, this.layout.height - 20, [this.toastBg, this.toastText])
       .setDepth(8000)
       .setVisible(false);
   }
 
   private createWinOverlay(): void {
-    const blocker = this.add
-      .rectangle(0, 0, BOARD_WIDTH, BOARD_HEIGHT, 0x000000, 0.58)
-      .setOrigin(0, 0)
-      .setInteractive();
+    this.winBlocker = this.add.graphics();
+    this.winBlocker.fillStyle(0x000000, 0.58).fillRect(0, 0, this.layout.width, this.layout.height);
+    this.winBlocker.setInteractive(
+      new Phaser.Geom.Rectangle(0, 0, this.layout.width, this.layout.height),
+      Phaser.Geom.Rectangle.Contains,
+    );
 
     const panel = this.add.graphics();
     panel.fillStyle(0x064e3b, 0.98);
-    panel.fillRoundedRect(BOARD_WIDTH / 2 - 240, BOARD_HEIGHT / 2 - 150, 480, 300, 18);
+    panel.fillRoundedRect(-240, -150, 480, 300, 18);
     panel.lineStyle(3, 0xfde047, 0.9);
-    panel.strokeRoundedRect(BOARD_WIDTH / 2 - 240, BOARD_HEIGHT / 2 - 150, 480, 300, 18);
+    panel.strokeRoundedRect(-240, -150, 480, 300, 18);
 
     const title = this.add
-      .text(BOARD_WIDTH / 2, BOARD_HEIGHT / 2 - 78, "Você venceu!", {
+      .text(0, -92, "Você venceu!", {
         fontFamily: "system-ui, sans-serif",
         fontSize: "40px",
         fontStyle: "bold",
@@ -203,7 +280,7 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const subtitle = this.add
-      .text(BOARD_WIDTH / 2, BOARD_HEIGHT / 2 - 24, "Todas as cartas estão nas fundações.", {
+      .text(0, -44, "Todas as cartas estão nas fundações.", {
         fontFamily: "system-ui, sans-serif",
         fontSize: "17px",
         color: "#d1fae5",
@@ -211,27 +288,72 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.winMovesText = this.add
-      .text(BOARD_WIDTH / 2, BOARD_HEIGHT / 2 + 12, "", {
+      .text(0, -8, "", {
         fontFamily: "system-ui, sans-serif",
         fontSize: "18px",
         color: "#ffffff",
       })
       .setOrigin(0.5);
 
-    const playAgain = createButton(
-      this,
-      BOARD_WIDTH / 2 - 80,
-      BOARD_HEIGHT / 2 + 52,
-      160,
-      48,
-      "Jogar novamente",
-      () => this.controller.newGame(),
-    );
+    this.winTimeText = this.add
+      .text(0, 22, "", {
+        fontFamily: "system-ui, sans-serif",
+        fontSize: "18px",
+        fontStyle: "bold",
+        color: "#fde047",
+      })
+      .setOrigin(0.5);
+
+    const playAgain = createButton(this, -80, 54, 160, 48, "Jogar novamente", () => this.startNewGame());
+
+    this.winPanelGroup = this.add.container(0, 0, [
+      panel,
+      title,
+      subtitle,
+      this.winMovesText,
+      this.winTimeText,
+      playAgain.container,
+    ]);
 
     this.winContainer = this.add
-      .container(0, 0, [blocker, panel, title, subtitle, this.winMovesText, playAgain.container])
+      .container(0, 0, [this.winBlocker, this.winPanelGroup])
       .setDepth(9000)
       .setVisible(false);
+
+    this.positionWinOverlay();
+  }
+
+  private positionWinOverlay(): void {
+    const { width, height } = this.layout;
+    this.winBlocker.clear().fillStyle(0x000000, 0.58).fillRect(0, 0, width, height);
+    const hitArea = this.winBlocker.input?.hitArea;
+    if (hitArea instanceof Phaser.Geom.Rectangle) {
+      hitArea.setTo(0, 0, width, height);
+    }
+    this.winPanelGroup.setPosition(width / 2, height / 2);
+  }
+
+  private handleResize(): void {
+    this.layout = createBoardLayout(this.scale.gameSize.width, this.scale.gameSize.height);
+    this.feltBg.setPosition(0, 0).setDisplaySize(this.layout.width, this.layout.height);
+    this.hintGraphics.clear();
+    this.positionSlots();
+    this.positionHeader();
+    this.toastContainer.setPosition(this.layout.width / 2, this.layout.height - 20);
+    this.positionWinOverlay();
+    this.syncFromState(this.controller.state);
+  }
+
+  private startNewGame(): void {
+    this.clock.startNewGame();
+    this.controller.newGame();
+  }
+
+  private refreshTimerText(): void {
+    const label = `Tempo: ${formatDuration(this.clock.elapsedSeconds)}`;
+    if (this.timerText.text !== label) {
+      this.timerText.setText(label);
+    }
   }
 
   private bindInput(): void {
@@ -243,11 +365,11 @@ export class GameScene extends Phaser.Scene {
 
     this.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
-      if ((event.ctrlKey && key === "z") || (!event.ctrlKey && key === "z")) {
+      if (key === "z") {
         event.preventDefault();
         this.controller.undo();
       } else if (key === "n") {
-        this.controller.newGame();
+        this.startNewGame();
       } else if (key === "h") {
         this.showHint();
       } else if (event.code === "Space") {
@@ -263,23 +385,25 @@ export class GameScene extends Phaser.Scene {
     this.highlightGraphics.clear();
     this.positions.clear();
 
+    const { stockRect } = this.layout;
+
     state.stock.forEach((card, index) => {
-      this.placeCard(card, { x: STOCK_RECT.x, y: STOCK_RECT.y }, 10 + index);
+      this.placeCard(card, { x: stockRect.x, y: stockRect.y }, 10 + index);
     });
 
-    wastePositions(state.waste).forEach((pos, index) => {
+    this.layout.wastePositions(state.waste).forEach((pos, index) => {
       this.placeCard(state.waste[index], pos, 100 + index);
     });
 
     for (const suit of SUITS) {
-      const rect = foundationRect(suit);
+      const rect = this.layout.foundationRect(suit);
       state.foundations[suit].forEach((card, index) => {
         this.placeCard(card, { x: rect.x, y: rect.y }, 200 + index);
       });
     }
 
     state.tableau.forEach((column, colIndex) => {
-      tableauPositionsAt(colIndex, column).forEach((pos, index) => {
+      this.layout.tableauPositionsAt(colIndex, column).forEach((pos, index) => {
         this.placeCard(column[index], pos, 300 + colIndex * 30 + index);
       });
     });
@@ -294,16 +418,24 @@ export class GameScene extends Phaser.Scene {
     this.movesText.setText(`Jogadas: ${state.moves}`);
     this.undoButton.setEnabled(this.controller.canUndo);
 
+    if (state.status === "won") {
+      this.clock.stop();
+    } else {
+      this.clock.resume();
+    }
+    this.refreshTimerText();
+
     this.winContainer.setVisible(state.status === "won");
     if (state.status === "won") {
       this.winMovesText.setText(`Concluído em ${state.moves} jogadas`);
+      this.winTimeText.setText(`Tempo: ${formatDuration(this.clock.elapsedSeconds)}`);
     }
   }
 
   private placeCard(card: Card, position: Point, depth: number): void {
     const id = cardId(card);
     this.positions.set(id, position);
-    this.cardViews.get(id)?.sync(card, position, depth);
+    this.cardViews.get(id)?.sync(card, position, depth, this.layout.cardWidth, this.layout.cardHeight);
   }
 
   private onPointerDown(pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]): void {
@@ -315,6 +447,7 @@ export class GameScene extends Phaser.Scene {
     const y = pointer.worldY;
 
     const hit = hitTestBoard(
+      this.layout,
       state.stock.length,
       state.waste,
       state.tableau,
@@ -325,7 +458,7 @@ export class GameScene extends Phaser.Scene {
       cardId,
     );
 
-    if ((hit && hit.type === "stock") || (!hit && containsPoint(STOCK_RECT, x, y))) {
+    if ((hit && hit.type === "stock") || (!hit && containsPoint(this.layout.stockRect, x, y))) {
       this.stockPressed = true;
       return;
     }
@@ -380,7 +513,7 @@ export class GameScene extends Phaser.Scene {
   private onPointerUp(pointer: Phaser.Input.Pointer): void {
     if (this.stockPressed) {
       this.stockPressed = false;
-      if (containsPoint(STOCK_RECT, pointer.worldX, pointer.worldY)) {
+      if (containsPoint(this.layout.stockRect, pointer.worldX, pointer.worldY)) {
         this.controller.drawStock();
       }
       return;
@@ -403,7 +536,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private cancelDrag(): void {
-    if (!this.press) return;
+    if (!this.press && !this.stockPressed) return;
     this.press = null;
     this.stockPressed = false;
     this.highlightGraphics.clear();
@@ -414,7 +547,7 @@ export class GameScene extends Phaser.Scene {
     const state = this.controller.state;
     const targets: MoveTarget[] = [];
 
-    for (let column = 0; column < 7; column += 1) {
+    for (let column = 0; column < TABLEAU_COLUMNS; column += 1) {
       const target: MoveTarget = { kind: "tableau", column };
       if (isValidMove(state, source, target)) targets.push(target);
     }
@@ -434,18 +567,19 @@ export class GameScene extends Phaser.Scene {
 
   private targetRect(target: MoveTarget): Rect {
     const state = this.controller.state;
-    if (target.kind === "foundation") return foundationRect(target.suit);
+    const { cardWidth, cardHeight, tableauY } = this.layout;
+    if (target.kind === "foundation") return this.layout.foundationRect(target.suit);
 
     const column = state.tableau[target.column];
     const topY = column.length > 0
-      ? this.positions.get(cardId(column[0]))?.y ?? TABLEAU_Y
-      : tableauSlotRect(target.column).y;
+      ? this.positions.get(cardId(column[0]))?.y ?? tableauY
+      : this.layout.tableauSlotRect(target.column).y;
     const lastCard = column[column.length - 1];
     const bottomY = lastCard
-      ? (this.positions.get(cardId(lastCard))?.y ?? topY) + CARD_HEIGHT
-      : topY + CARD_HEIGHT;
+      ? (this.positions.get(cardId(lastCard))?.y ?? topY) + cardHeight
+      : topY + cardHeight;
 
-    return { x: columnX(target.column), y: topY, width: CARD_WIDTH, height: bottomY - topY };
+    return { x: this.layout.columnX(target.column), y: topY, width: cardWidth, height: bottomY - topY };
   }
 
   private drawValidTargets(source: MoveSource): void {
@@ -462,16 +596,17 @@ export class GameScene extends Phaser.Scene {
   private showHint(): void {
     this.hintGraphics.clear();
     const hint = findHint(this.controller.state);
+    const { cardWidth, cardHeight } = this.layout;
 
     if (hint === "draw") {
-      this.paintHintRect(STOCK_RECT);
+      this.paintHintRect(this.layout.stockRect);
       this.showToast("Compre uma carta no estoque");
     } else if (hint) {
       const cards = getSourceCards(this.controller.state, hint.source);
       const first = cards?.[0];
       if (first) {
         const pos = this.positions.get(cardId(first));
-        if (pos) this.paintHintRect({ x: pos.x, y: pos.y, width: CARD_WIDTH, height: CARD_HEIGHT });
+        if (pos) this.paintHintRect({ x: pos.x, y: pos.y, width: cardWidth, height: cardHeight });
       }
       this.paintHintRect(this.targetRect(hint.target));
       this.showToast("Movimento sugerido destacado");

@@ -14,20 +14,21 @@ Publicado estaticamente no **GitHub Pages** (`https://vicenterfreire.github.io/s
 ## Arquitetura e fronteiras
 ```
 src/
-  main.ts                     -> bootstrap do Phaser (Scale.FIT, 1100x820)
+  main.ts                     -> bootstrap do Phaser (Scale.RESIZE, canvas = 100% do viewport)
   model/                      -> DOMÍNIO PURO (proibido importar Phaser aqui!)
     types.ts                  -> Suit, Card, MoveSource, MoveTarget, GameState, cardId, cardColor
     deck.ts                   -> createDeck, shuffle
     klondike.ts               -> createGame, drawStock, isValidMove, applyMove, findHint, isWon...
   services/
     GameController.ts         -> estado corrente, pilha de undo, subscribe/notify (sem Phaser)
+    GameClock.ts              -> cronômetro de partida puro (now injetável) + formatDuration
   view/                       -> adaptadores visuais
-    layout.ts                 -> constantes de posição, tableauPositionsAt, wastePositions, hitTestBoard (puro!)
+    layout.ts                 -> createBoardLayout(w, h), hitTestBoard, containsPoint (puro!)
     textures.ts               -> texturas procedurais em Canvas 2D (chaves estáveis, sem PNGs externos)
-    CardView.ts               -> Image do Phaser sincronizado a partir de Card + Point
+    CardView.ts               -> Image do Phaser sincronizado a partir de Card + Point + tamanho
     ui.ts                     -> botões reutilizáveis com setInteractive
   scenes/
-    GameScene.ts              -> orquestra controller + CardViews, input geométrico, overlays
+    GameScene.ts              -> orquestra controller + CardViews, layout responsivo, timer, input geométrico
 tests/                        -> Vitest (roda em Node, sem browser)
 docs/DECISIONS.md             -> ADRs (leia antes de mudar arquitetura, input ou deploy!)
 docs/TASKS.md                 -> plano de tasks pequenas e backlog
@@ -37,9 +38,11 @@ docs/TASKS.md                 -> plano de tasks pequenas e backlog
 1. **`Card.faceUp`** indica visibilidade; arrays de pilha têm o **topo no último índice**.
 2. `applyMove` / `drawStock` retornam **o mesmo objeto `state`** quando a ação é inválida, e um **novo objeto** quando muda. `GameController.commit` depende dessa identidade de referência para não empilhar undos inválidos.
 3. Na validação de fundação, verifique **o naipe da carta (`movingCards[0].suit`)** contra `target.suit`, não `source.suit` (que só existe em `MoveSource` do tipo `foundation`).
-4. Cartas (`CardView`) **não usam `setInteractive()`**. Cliques e arrastes são resolvidos por geometria (`hitTestBoard` em `layout.ts`) nos handlers globais da cena. Botões e overlays usam `setInteractive()` e são ignorados pelo handler global via parâmetro `currentlyOver`.
-5. Texturas usam chaves `card-${suit}-${rank}`, `card-back`, `card-slot`, `card-slot-recycle`, `slot-${suit}`, `felt-bg`. Se trocar por PNGs no futuro, mantenha essas chaves.
-6. `base` do Vite é `/${repo}/` **somente quando `GITHUB_REPOSITORY` existe** (GitHub Actions/Pages); na Vercel e no build/preview local ele deve ser `/`. Não volte a usar `NODE_ENV === "production"` para o `base` (quebra Vercel e preview local). Não hardcode caminhos absolutos de assets sem `import.meta.env.BASE_URL`.
+4. Cartas (`CardView`) **não usam `setInteractive()`**. Cliques e arrastes são resolvidos por geometria (`hitTestBoard` e `containsPoint` em `layout.ts`) nos handlers globais da cena. Botões e overlays usam `setInteractive()` e são ignorados pelo handler global via parâmetro `currentlyOver`.
+5. Texturas usam chaves `card-${suit}-${rank}`, `card-back`, `card-slot`, `card-slot-recycle`, `slot-${suit}`, `felt-bg`. Se trocar por PNGs no futuro, mantenha essas chaves. Elas têm proporção base `104:146` — ao redimensionar, sempre chame `setDisplaySize(cardWidth, cardHeight)` com essa proporção.
+6. Layout é **responsivo (`Scale.RESIZE`)**: posições e rects **nunca** são constantes globais; vêm de `this.layout` (`createBoardLayout(w, h)`), recriado em `handleResize` (evento `Phaser.Scale.Events.RESIZE`). Use sempre `this.layout.stockRect` (não existe `STOCK_RECT` global).
+7. Cronômetro fica em `GameClock` (serviço puro), fora de `GameState` (para não quebrar undo determinístico): `newGame` zera, `won` congela, desfazer após vitória retoma.
+8. `base` do Vite é `/${repo}/` **somente quando `GITHUB_REPOSITORY` existe** (GitHub Actions/Pages); na Vercel e no build/preview local ele deve ser `/`. Não volte a usar `NODE_ENV === "production"` para o `base` (quebra Vercel e preview local). Não hardcode caminhos absolutos de assets sem `import.meta.env.BASE_URL`.
 
 ## Comandos de verificação (rode antes de commitar)
 ```bash

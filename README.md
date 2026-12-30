@@ -17,6 +17,10 @@ Sem sprites externos: as cartas e o tabuleiro são desenhados proceduralmente vi
 - **Estoque (canto superior esquerdo):** clique para comprar 1 carta para o descarte. Quando acabar, clique no espaço vazio do estoque para reciclar o descarte.
 - Cartas viradas para baixo são **reveladas automaticamente** quando ficam expostas no topo da coluna.
 
+### Recursos da interface
+- **Tela cheia responsiva:** o tabuleiro ocupa **100% da largura e da altura** da janela (sem barras laterais), redistribuindo colunas e ajustando o tamanho das cartas automaticamente ao tamanho da tela ou ao redimensionar.
+- **Cronômetro de partida:** exibe o tempo decorrido (`Tempo: MM:SS`) no topo e o tempo final na tela de vitória. Zera em **Novo jogo**, não é afetado por **Desfazer** e **pausa ao vencer**.
+
 ### Controles
 | Ação | Mouse / Toque | Teclado |
 |---|---|---|

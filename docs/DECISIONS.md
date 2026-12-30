@@ -82,3 +82,23 @@ Registro leve das decisões importantes e seus trade-offs. Formato inspirado em 
   - `docs/TASKS.md` com backlog quebrado em tasks pequenas e verificáveis (critério de pronto).
   - `docs/DECISIONS.md` registrando o porquê das escolhas (evita agentes futuros reverterem decisões sem contexto).
   - Loop obrigatório: alteração pequena → testes unitários → `tsc --noEmit` + `npm run build` → validação no navegador quando mexe em input/render.
+
+---
+
+## ADR-008 — Tela cheia responsiva (`Scale.RESIZE` + layout puro) e cronômetro em serviço puro
+
+- **Contexto:** Usuário pediu que o frame ocupasse **100% do width e 100% do height** independentemente da tela e sugeriu ter **registro de tempo**.
+- **Alternativas consideradas para tela cheia:**
+  - `Scale.FIT` + forçar `canvas { width: 100vw; height: 100vh }` via CSS: preencheria a janela, mas **distorceria/esticaria as cartas**.
+  - `Scale.ENVELOP`: preenche a janela cortando o excesso — **cortaria colunas ou fileiras** do baralho (inaceitável).
+  - `Scale.RESIZE` apenas com posições fixas: o fundo cobriria tudo, mas as 7 colunas ficariam espremidas num canto fixo de 1100×820, sem aproveitar telas grandes nem caber em telas estreitas.
+- **Decisão (layout):**
+  - Usar `Phaser.Scale.RESIZE` (`window.innerWidth × window.innerHeight`) para o canvas ocupar exatamente a janela, sem letterbox.
+  - `createBoardLayout(viewportWidth, viewportHeight)` (`src/view/layout.ts`, **puro e sem Phaser**) calcula `cardWidth`/`cardHeight` preservando a proporção original (`104:146`), limitado pela largura disponível para as 7 colunas e pela altura necessária para fileira superior + tableau com empilhamento (`4 + ROW_GAP_RATIO` cartas de altura), com teto `MAX_CARD_WIDTH = 140` e **centralização horizontal** do conjunto quando a tela é ultrawide.
+  - `hitTestBoard` passa a receber `layout: BoardLayout` como primeiro argumento (não usa mais `STOCK_RECT` global).
+  - `GameScene` escuta `Phaser.Scale.Events.RESIZE` e reposiciona **todos** os objetos: feltro, slots, `stockInfoText`, header (3 faixas de largura: `>=980`, `680–979` e `<680`, com botões em `setScale` e textos posicionados sequencialmente pela largura real medida para nunca sobrepor), toast e overlay de vitória (bloco centralizado no viewport + blocker redesenhado e `hitArea` atualizado).
+- **Decisão (cronômetro):**
+  - `GameClock` em `src/services/GameClock.ts` é uma classe pura com relógio injetável (`now: () => number = Date.now`), 100% testada em Node.
+  - Fica **fora de `GameState`** (que é snapshot de undo): desfazer jogadas **não** rebobina o tempo, como no Solitaire tradicional.
+  - Regras: inicia/zerar em `startNewGame()` (botões Novo jogo / Jogar novamente e tecla `N`); ao vencer (`status === "won"`) chama `stop()` e exibe o tempo final no overlay; se o jogador desfizer após vencer, `resume()` retoma a contagem sem reiniciar.
+- **Consequências:** Arte nunca deforma, nenhuma coluna fica fora da tela em celulares ou monitores grandes, e a regra do relógio é isolada e determinística nos testes.

@@ -43,9 +43,17 @@ Cada task tem escopo pequeno e um critério objetivo de pronto ("Done"). Use est
   - Escopo: `git init`, commits pequenos e semânticos, repositório público via `gh repo create`.
   - Pronto quando: `main` sincronizada e Pages ativo.
 
+## Fase 5 — Melhorias solicitadas pós-publicação (concluída)
+- [x] **T17. Frame ocupando 100% da tela (width e height)**
+  - Escopo: `Phaser.Scale.RESIZE` em `main.ts`, `createBoardLayout(w, h)` puro e responsivo em `layout.ts`, reposicionamento de cartas/slots/header/overlays no evento `RESIZE` e header adaptativo para telas pequenas.
+  - Pronto quando: canvas cobre exatamente `innerWidth × innerHeight`, nenhuma coluna sai da tela em 1920×1080 / 1366×768 / 390×844, cliques em estoque e botões continuam funcionando após resize (validado no navegador) e testes unitários passam.
+- [x] **T18. Registro de tempo de partida (cronômetro)**
+  - Escopo: `src/services/GameClock.ts` + `formatDuration` com testes (`tests/GameClock.test.ts`), texto `Tempo: MM:SS` no header e tempo final na tela de vitória.
+  - Pronto quando: tempo avança durante a partida, zera no Novo jogo, não retrocede no Desfazer e congela ao vencer.
+
 ## Backlog opcional (futuras iterações — não fazer sem demanda / YAGNI)
 - [ ] **T12. Modo Draw-3 opcional** (configuração no `GameController`, sem alterar UI principal de forma complexa).
 - [ ] **T13. Persistência de partida em `localStorage`** (salvar snapshot serializável de `GameState` + restaurar no boot).
-- [ ] **T14. Cronômetro e contador de sequência de vitórias** (persistido em `localStorage`).
+- [ ] **T14. Recorde de tempo e contador de sequência de vitórias** (persistidos em `localStorage`; o cronômetro da partida atual já foi entregue em T18).
 - [ ] **T15. Auto-complete no final** (botão "Finalizar automaticamente" quando todas as cartas estão viradas para cima e restam apenas movimentos óbvios para fundação).
 - [ ] **T16. Teste E2E automatizado em CI com Playwright** (rodar headless Chromium contra `vite preview`).

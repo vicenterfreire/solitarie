@@ -14,8 +14,9 @@ export class CardView extends Phaser.GameObjects.Image {
     scene.add.existing(this);
   }
 
-  sync(card: Card, position: Point, depth: number): void {
+  sync(card: Card, position: Point, depth: number, width: number, height: number): void {
     this.setPosition(position.x, position.y);
+    this.setDisplaySize(width, height);
     this.setTexture(card.faceUp ? cardTextureKey(card) : CARD_BACK_KEY);
     this.setDepth(depth);
   }
