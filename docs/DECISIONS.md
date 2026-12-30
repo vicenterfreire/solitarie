@@ -67,6 +67,7 @@ Registro leve das decisões importantes e seus trade-offs. Formato inspirado em 
 - **Alternativas consideradas:**
   - Artefato oficial (`upload-pages-artifact` + `deploy-pages`): arquitetura moderna, mas bloqueada pelo escopo do PAT para habilitar Pages sem clique manual.
   - `peaceiris/actions-gh-pages`: funciona bem, mas adiciona dependência externa desnecessária quando um script bash de ~8 linhas resolve (KISS e segurança da cadeia de suprimentos).
+- **Nota de compatibilidade multiplataforma (bug corrigido após deploy na Vercel):** inicialmente o `base` usava `NODE_ENV === "production"`, o que fazia builds de produção fora do GitHub Actions (Vercel e `npm run preview` local) gerarem links `/solitarie/assets/...` e retornarem **404**. Corrigido para aplicar `/${repo}/` **apenas quando `process.env.GITHUB_REPOSITORY` está definido** (GitHub Actions). Adicionado `vercel.json` (`framework: "vite"`, `buildCommand: "npm run build"`, `outputDirectory: "dist"`) para deploy direto na Vercel sem configuração manual.
 - **Consequências:**
   - Branch `main` contém **somente código-fonte**; `gh-pages` contém apenas o build mais recente (sem inchar histórico com bundles).
   - Se `npm test` ou `npm run build` falhar, nada é publicado.

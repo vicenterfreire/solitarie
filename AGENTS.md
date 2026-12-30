@@ -39,7 +39,7 @@ docs/TASKS.md                 -> plano de tasks pequenas e backlog
 3. Na validação de fundação, verifique **o naipe da carta (`movingCards[0].suit`)** contra `target.suit`, não `source.suit` (que só existe em `MoveSource` do tipo `foundation`).
 4. Cartas (`CardView`) **não usam `setInteractive()`**. Cliques e arrastes são resolvidos por geometria (`hitTestBoard` em `layout.ts`) nos handlers globais da cena. Botões e overlays usam `setInteractive()` e são ignorados pelo handler global via parâmetro `currentlyOver`.
 5. Texturas usam chaves `card-${suit}-${rank}`, `card-back`, `card-slot`, `card-slot-recycle`, `slot-${suit}`, `felt-bg`. Se trocar por PNGs no futuro, mantenha essas chaves.
-6. `base` do Vite em produção vem de `GITHUB_REPOSITORY` para funcionar em `https://<user>.github.io/<repo>/`. Não hardcode caminhos absolutos de assets sem `import.meta.env.BASE_URL`.
+6. `base` do Vite é `/${repo}/` **somente quando `GITHUB_REPOSITORY` existe** (GitHub Actions/Pages); na Vercel e no build/preview local ele deve ser `/`. Não volte a usar `NODE_ENV === "production"` para o `base` (quebra Vercel e preview local). Não hardcode caminhos absolutos de assets sem `import.meta.env.BASE_URL`.
 
 ## Comandos de verificação (rode antes de commitar)
 ```bash

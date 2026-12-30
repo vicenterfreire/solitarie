@@ -1,9 +1,8 @@
 import { defineConfig } from "vite";
 
-// No GitHub Pages o site é servido em /<nome-do-repo>/.
-// Em dev/preview local continuamos servindo na raiz.
-const repoName = process.env.GITHUB_REPOSITORY?.split("/")[1] ?? "solitarie";
-const base = process.env.NODE_ENV === "production" ? `/${repoName}/` : "/";
+// GitHub Pages serve em /<repo>/; Vercel e dev/preview local servem na raiz (/).
+const repoName = process.env.GITHUB_REPOSITORY?.split("/")[1];
+const base = repoName ? `/${repoName}/` : "/";
 
 export default defineConfig({
   base,
