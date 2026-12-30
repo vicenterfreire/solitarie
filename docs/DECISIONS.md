@@ -11,7 +11,7 @@ Registro leve das decisões importantes e seus trade-offs. Formato inspirado em 
 - **Alternativas consideradas:**
   - DOM/CSS puro com uma lib de drag (ex.: interact.js): mais leve, mas mistura regras visuais de UI de formulário com jogo e exige mais código manual de z-index/canvas/fps.
   - React + libs de estado: overhead e boilerplate desnecessário para uma única tela de jogo (viola KISS).
-- **Consequências:** Phaser cuida de canvas, escala responsiva (`Phaser.Scale.FIT`), coordenadas de pointer e assets visuais; bundle final tem ~330 KB gzip (Phaser ~332 KB, nosso código ~7 KB gzip).
+- **Consequências:** Phaser cuida de canvas, escala responsiva (inicialmente `Phaser.Scale.FIT`; **atualizado para `Phaser.Scale.RESIZE` no ADR-008**), coordenadas de pointer e assets visuais; bundle final tem ~340 KB gzip (Phaser ~332 KB + código do jogo).
 
 ## ADR-002 — Regras puras separadas do Phaser (SOLID + Clean Architecture simplificada)
 

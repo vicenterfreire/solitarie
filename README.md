@@ -34,7 +34,7 @@ Sem sprites externos: as cartas e o tabuleiro são desenhados proceduralmente vi
 ---
 
 ## Stack e por quê
-- **Phaser 3**: engine madura e amplamente adotada para jogos web 2D, responsável por renderização WebGL/Canvas, ciclo de vida, input e escala responsiva (`Phaser.Scale.FIT`).
+- **Phaser 3**: engine madura e amplamente adotada para jogos web 2D, responsável por renderização WebGL/Canvas, ciclo de vida, input e escala responsiva (`Phaser.Scale.RESIZE`).
 - **TypeScript (`strict`) + Vite**: tipagem forte para refatoração segura e build rápido gerando arquivos estáticos ideais para GitHub Pages.
 - **Vitest**: testes unitários rápidos da lógica pura do jogo em Node, sem precisar abrir navegador.
 
@@ -42,7 +42,8 @@ Sem sprites externos: as cartas e o tabuleiro são desenhados proceduralmente vi
 A lógica do jogo é **100% pura** e não importa Phaser:
 - `src/model/` — baralho, tipos e regras de Klondike (funções imutáveis simples).
 - `src/services/GameController.ts` — estado atual, histórico de **Desfazer** e notificação de mudanças.
-- `src/view/` — posicionamento (`layout.ts` puro e testado), texturas Canvas (`textures.ts`), `CardView` e botões (`ui.ts`).
+- `src/services/GameClock.ts` — cronômetro puro da partida e formatação de duração.
+- `src/view/` — posicionamento responsivo (`layout.ts` puro e testado), texturas Canvas (`textures.ts`), `CardView` e botões (`ui.ts`).
 - `src/scenes/GameScene.ts` — ponte entre input/Phaser e o `GameController`.
 
 Leia também:
