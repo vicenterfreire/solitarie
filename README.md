@@ -1,0 +1,70 @@
+# Paciência Klondike ♠♥♣♦
+
+Jogo clássico de **Paciência (Klondike — compra de 1 carta)** feito com **TypeScript + Vite + Phaser 3**, publicado no GitHub Pages.
+
+**Jogar online:** https://vicenterfreire.github.io/solitarie/
+
+Sem sprites externos: as cartas e o tabuleiro são desenhados proceduralmente via Canvas 2D em alta resolução (veja [decisões](docs/DECISIONS.md#adr-003--texturas-procedurais-em-canvas-em-vez-de-sprites-externos)).
+
+---
+
+## Como jogar
+
+### Regras
+- Objetivo: mover as 52 cartas para as **4 fundações** (canto superior direito), formando sequências do **Ás ao Rei** de cada naipe.
+- **Tableau (7 colunas):** empilhe cartas em ordem decrescente alternando cores (ex.: 7 vermelho sobre 8 preto).
+- **Coluna vazia:** aceita apenas um **Rei** (ou pilha iniciada por um Rei).
+- **Estoque (canto superior esquerdo):** clique para comprar 1 carta para o descarte. Quando acabar, clique no espaço vazio do estoque para reciclar o descarte.
+- Cartas viradas para baixo são **reveladas automaticamente** quando ficam expostas no topo da coluna.
+
+### Controles
+| Ação | Mouse / Toque | Teclado |
+|---|---|---|
+| Comprar carta / reciclar estoque | Clique no estoque | `Espaço` |
+| Mover carta ou pilha | Arrastar e soltar (destinos válidos acendem em amarelo) | — |
+| Enviar carta direto para a fundação | Duplo clique na carta | — |
+| Desfazer | Botão **Desfazer** | `Z` ou `Ctrl+Z` |
+| Dica de movimento | Botão **Dica** | `H` |
+| Novo jogo | Botão **Novo jogo** | `N` |
+
+---
+
+## Stack e por quê
+- **Phaser 3**: engine madura e amplamente adotada para jogos web 2D, responsável por renderização WebGL/Canvas, ciclo de vida, input e escala responsiva (`Phaser.Scale.FIT`).
+- **TypeScript (`strict`) + Vite**: tipagem forte para refatoração segura e build rápido gerando arquivos estáticos ideais para GitHub Pages.
+- **Vitest**: testes unitários rápidos da lógica pura do jogo em Node, sem precisar abrir navegador.
+
+## Arquitetura (SOLID, Clean Code, KISS)
+A lógica do jogo é **100% pura** e não importa Phaser:
+- `src/model/` — baralho, tipos e regras de Klondike (funções imutáveis simples).
+- `src/services/GameController.ts` — estado atual, histórico de **Desfazer** e notificação de mudanças.
+- `src/view/` — posicionamento (`layout.ts` puro e testado), texturas Canvas (`textures.ts`), `CardView` e botões (`ui.ts`).
+- `src/scenes/GameScene.ts` — ponte entre input/Phaser e o `GameController`.
+
+Leia também:
+- **[AGENTS.md](AGENTS.md)** — contexto de código e invariantes para agentes de IA e contribuidores.
+- **[docs/DECISIONS.md](docs/DECISIONS.md)** — registro de decisões de arquitetura (ADRs).
+- **[docs/TASKS.md](docs/TASKS.md)** — divisão do projeto em tasks pequenas e backlog opcional.
+
+---
+
+## Desenvolvimento local
+
+Requisito: **Node.js 22+**.
+
+```bash
+npm install       # instala dependências
+npm run dev       # sobe ambiente local em http://localhost:5173
+npm test          # executa testes unitários (Vitest)
+npm run build     # valida tipos (tsc --noEmit) e gera dist/
+npm run preview   # testa localmente o build de produção
+```
+
+## Publicação no GitHub Pages
+
+O deploy é **automático** a cada push na branch `main` via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml):
+1. Instala dependências (`npm ci`), roda testes (`npm test`) e build (`npm run build`).
+2. Publica `dist/` como artefato oficial do GitHub Pages (`actions/upload-pages-artifact` + `actions/deploy-pages`) — sem branch `gh-pages` e sem poluir `main` com código compilado.
+3. O `base` do Vite usa `GITHUB_REPOSITORY` automaticamente (`/<nome-do-repo>/`), portanto forks também publicam sem configuração extra.
+
+Para ativar em um fork: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
