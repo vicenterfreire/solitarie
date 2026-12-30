@@ -50,6 +50,9 @@ Cada task tem escopo pequeno e um critério objetivo de pronto ("Done"). Use est
 - [x] **T18. Registro de tempo de partida (cronômetro)**
   - Escopo: `src/services/GameClock.ts` + `formatDuration` com testes (`tests/GameClock.test.ts`), texto `Tempo: MM:SS` no header e tempo final na tela de vitória.
   - Pronto quando: tempo avança durante a partida, zera no Novo jogo, não retrocede no Desfazer e congela ao vencer.
+- [x] **T19. Botão e seletor de temas das cartas a partir de `assets/`**
+  - Escopo: PNGs processados em `public/themes/<id>/` (53 por tema) via `scripts/prepare-theme-assets.py` (`assets/` no `.gitignore`), módulo puro `src/view/themes.ts` (chaves, URLs com `BASE_URL`, créditos, parse de preferência), `src/view/themeTextures.ts` (preload + filtro `NEAREST`/`LINEAR`), `src/view/headerLayout.ts` puro (4 botões sem sobreposição), modal `src/view/ThemeSelector.ts` (botão **Tema**, tecla `T`, `Esc`), persistência em `localStorage` e créditos/licenças documentados (excluídos Theme5 por licença e Theme3 por naipes monocromáticos/sem verso).
+  - Pronto quando: `npm test` e `npm run build` passam; no navegador (dev e build com `base = "/solitarie/"`) os 7 temas aplicam face/verso corretos nas 52 cartas sem 404, preservam partida/undo/cronômetro, bloqueiam atalhos com o modal aberto, persistem após reload e não sobrepõem o header nem saem da tela entre 280 px e 1920 px.
 
 ## Backlog opcional (futuras iterações — não fazer sem demanda / YAGNI)
 - [ ] **T12. Modo Draw-3 opcional** (configuração no `GameController`, sem alterar UI principal de forma complexa).

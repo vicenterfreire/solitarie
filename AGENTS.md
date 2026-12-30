@@ -24,11 +24,17 @@ src/
     GameClock.ts              -> cronômetro de partida puro (now injetável) + formatDuration
   view/                       -> adaptadores visuais
     layout.ts                 -> createBoardLayout(w, h), hitTestBoard, containsPoint (puro!)
-    textures.ts               -> texturas procedurais em Canvas 2D (chaves estáveis, sem PNGs externos)
-    CardView.ts               -> Image do Phaser sincronizado a partir de Card + Point + tamanho
+    headerLayout.ts           -> createHeaderLayout(w, metrics): posições/escala dos 4 botões e textos do header (puro!)
+    themes.ts                 -> registro puro de temas: IDs, chaves namespaced, URLs com baseUrl, parse de preferência (sem Phaser)
+    textures.ts               -> texturas procedurais em Canvas 2D do tema Clássico + slots/feltro (não usa para skins PNG)
+    themeTextures.ts          -> adaptador Phaser: preload dos PNGs de public/themes/ + filtro NEAREST/LINEAR
+    ThemeSelector.ts          -> modal seletor de temas (setInteractive no blocker/painel/linhas)
+    CardView.ts               -> Image do Phaser sincronizado a partir de Card + Point + tamanho + themeId
     ui.ts                     -> botões reutilizáveis com setInteractive
   scenes/
-    GameScene.ts              -> orquestra controller + CardViews, layout responsivo, timer, input geométrico
+    GameScene.ts              -> orquestra controller + CardViews, layout responsivo, temas, timer, input geométrico
+public/themes/<id>/           -> 53 PNGs versionados por tema (<suit>-<rank>.png para rank 1..13 + back.png)
+scripts/prepare-theme-assets.py -> script manual (Python + Pillow) que gera public/themes/ a partir de assets/ local
 tests/                        -> Vitest (roda em Node, sem browser)
 docs/DECISIONS.md             -> ADRs (leia antes de mudar arquitetura, input ou deploy!)
 docs/TASKS.md                 -> plano de tasks pequenas e backlog
@@ -38,9 +44,12 @@ docs/TASKS.md                 -> plano de tasks pequenas e backlog
 1. **`Card.faceUp`** indica visibilidade; arrays de pilha têm o **topo no último índice**.
 2. `applyMove` / `drawStock` retornam **o mesmo objeto `state`** quando a ação é inválida, e um **novo objeto** quando muda. `GameController.commit` depende dessa identidade de referência para não empilhar undos inválidos.
 3. Na validação de fundação, verifique **o naipe da carta (`movingCards[0].suit`)** contra `target.suit`, não `source.suit` (que só existe em `MoveSource` do tipo `foundation`).
-4. Cartas (`CardView`) **não usam `setInteractive()`**. Cliques e arrastes são resolvidos por geometria (`hitTestBoard` e `containsPoint` em `layout.ts`) nos handlers globais da cena. Botões e overlays usam `setInteractive()` e são ignorados pelo handler global via parâmetro `currentlyOver`.
-5. Texturas usam chaves `card-${suit}-${rank}`, `card-back`, `card-slot`, `card-slot-recycle`, `slot-${suit}`, `felt-bg`. Se trocar por PNGs no futuro, mantenha essas chaves. Elas têm proporção base `104:146` — ao redimensionar, sempre chame `setDisplaySize(cardWidth, cardHeight)` com essa proporção.
-6. Layout é **responsivo (`Scale.RESIZE`)**: posições e rects **nunca** são constantes globais; vêm de `this.layout` (`createBoardLayout(w, h)`), recriado em `handleResize` (evento `Phaser.Scale.Events.RESIZE`). Use sempre `this.layout.stockRect` (não existe `STOCK_RECT` global).
+4. Cartas (`CardView`) **não usam `setInteractive()`**. Cliques e arrastes são resolvidos por geometria (`hitTestBoard` e `containsPoint` em `layout.ts`) nos handlers globais da cena. Botões e overlays usam `setInteractive()` e são ignorados pelo handler global via parâmetro `currentlyOver`. Além disso, quando `themeSelector.isOpen` é `true`, `onPointerDown` e o handler de teclado bloqueiam ações do jogo (`Z`/`N`/`H`/`Espaço`).
+5. **Chaves de textura e skins (ADR-009):** slots/feltro usam sempre as chaves procedurais `card-slot`, `card-slot-recycle`, `slot-${suit}`, `felt-bg`. Faces/versos passam **sempre** por `cardTextureKeyFor(themeId, card)` e `cardBackTextureKeyFor(themeId)` de `src/view/themes.ts` (puro, sem Phaser): `classic` resolve para `card-${suit}-${rank}` e `card-back`; temas em PNG usam chaves namespaced `theme-${themeId}-card-${suit}-${rank}` e `theme-${themeId}-back`. Não use `ensureTextures` para skins (ele tem early-return se `card-back` existe) nem hardcode strings de chave na cena.
+   - Em `CardView.sync` (e qualquer `Image` reutilizada entre texturas de tamanhos nativos diferentes), chame **`setTexture(...)` ANTES de `setDisplaySize(cardWidth, cardHeight)`** — inverter essa ordem aplica a escala da textura antiga e encolhe/estica a carta.
+   - Proporção do tabuleiro continua `104:146` (definida em `layout.ts`).
+   - **Nunca modifique nem commite `assets/`** (`/assets/` está no `.gitignore`; contém pacotes originais do usuário, incluindo Theme5 cuja licença proíbe redistribuição). Os PNGs servidos ficam em `public/themes/<id>/` e são carregados com URLs montadas a partir de `import.meta.env.BASE_URL` (`themeAssetDescriptors`). Não inclua Theme5 nem Theme3 sem nova decisão explícita. Créditos de Theme6 (`magory.itch.io`, endesga-32, Pixuf/erytau) devem ser mantidos.
+6. Layout é **responsivo (`Scale.RESIZE`)**: posições e rects **nunca** são constantes globais; vêm de `this.layout` (`createBoardLayout(w, h)`), recriado em `handleResize` (evento `Phaser.Scale.Events.RESIZE`). Use sempre `this.layout.stockRect` (não existe `STOCK_RECT` global). O header usa `createHeaderLayout` (`src/view/headerLayout.ts`, puro) com as 4 faixas de botões e métricas reais de texto — não posicione botões do header com constantes soltas na cena.
 7. Cronômetro fica em `GameClock` (serviço puro), fora de `GameState` (para não quebrar undo determinístico): `newGame` zera, `won` congela, desfazer após vitória retoma.
 8. `base` do Vite é `/${repo}/` **somente quando `GITHUB_REPOSITORY` existe** (GitHub Actions/Pages); na Vercel e no build/preview local ele deve ser `/`. Não volte a usar `NODE_ENV === "production"` para o `base` (quebra Vercel e preview local). Não hardcode caminhos absolutos de assets sem `import.meta.env.BASE_URL`.
 

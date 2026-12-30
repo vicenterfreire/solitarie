@@ -25,6 +25,8 @@ Registro leve das decisões importantes e seus trade-offs. Formato inspirado em 
 
 ## ADR-003 — Texturas procedurais em Canvas em vez de sprites externos
 
+> **Atualizado pelo [ADR-009](#adr-009--temas-de-cartas-com-skins-em-png-e-tema-clássico-procedural):** as texturas procedurais continuam existindo como o tema padrão **Clássico** (e geram slots/feltro para todos os temas), mas o jogo passou a oferecer também skins em PNG em `public/themes/` selecionáveis em runtime.
+
 - **Contexto:** Usuário não tinha sprites e autorizou buscar na internet ("se precisar").
 - **Decisão:** **Não buscar sprites externos.** Gerar texturas em runtime via `<canvas>` 2D (escala 2x) uma única vez no `create()` da cena.
 - **Motivos:**
@@ -45,7 +47,7 @@ Registro leve das decisões importantes e seus trade-offs. Formato inspirado em 
   - Desfazer (botão ou tecla `Z`/`Ctrl+Z`), Dica (`H` ou botão), Novo jogo (`N`), Comprar (`Espaço`).
   - Realce amarelo mostra destinos válidos durante o arraste.
   - Compressão automática de pilhas longas do tableau para nunca saírem da tela.
-- **Fora de escopo (YAGNI):** sons externos, múltiplos temas, multiplayer, ranking online, modo Draw-3/Vegas (podem entrar no backlog sem alterar a arquitetura).
+- **Fora de escopo (YAGNI):** sons externos, multiplayer, ranking online, modo Draw-3/Vegas (podem entrar no backlog sem alterar a arquitetura). *(Múltiplos temas de cartas, inicialmente listados aqui, foram incorporados posteriormente a pedido do usuário — ver ADR-009.)*
 
 ## ADR-005 — Input por geometria na cena em vez de `draggable` do Phaser
 
@@ -102,3 +104,38 @@ Registro leve das decisões importantes e seus trade-offs. Formato inspirado em 
   - Fica **fora de `GameState`** (que é snapshot de undo): desfazer jogadas **não** rebobina o tempo, como no Solitaire tradicional.
   - Regras: inicia/zerar em `startNewGame()` (botões Novo jogo / Jogar novamente e tecla `N`); ao vencer (`status === "won"`) chama `stop()` e exibe o tempo final no overlay; se o jogador desfizer após vencer, `resume()` retoma a contagem sem reiniciar.
 - **Consequências:** Arte nunca deforma, nenhuma coluna fica fora da tela em celulares ou monitores grandes, e a regra do relógio é isolada e determinística nos testes.
+
+## ADR-009 — Temas de cartas com skins em PNG e tema Clássico procedural
+
+- **Contexto:** O usuário forneceu pacotes de cartas na pasta local `assets/` (Theme1 a Theme6) e pediu um botão de tema para trocar a aparência das cartas com base nesse conteúdo. Isso substitui a restrição "sem sprites externos" do ADR-003 e o item "múltiplos temas" fora de escopo do ADR-004, sem remover o tema procedural original.
+- **Decisão (escopo de temas e licenças):**
+  - 7 opções no seletor, cada variante como item próprio:
+    | `CardThemeId` | Origem | Rótulo no modal | Filtro (`pixelArt`) |
+    |---|---|---|---|
+    | `classic` | Procedural (`src/view/textures.ts`) | Clássico | — (padrão do Phaser) |
+    | `theme1` | `assets/Theme1.png` (folha fatiada) | Tema 1 · Pixel minimalista | `NEAREST` |
+    | `theme2` | `assets/Theme2/<naipe>/` + `card back/card_back.png` | Tema 2 · Contorno clássico | `LINEAR` |
+    | `theme4-light` | `assets/Theme4/light/` | Tema 4 · Claro | `NEAREST` |
+    | `theme4-dark` | `assets/Theme4/dark/` | Tema 4 · Escuro | `NEAREST` |
+    | `theme6-blue` | `assets/Theme6/` com verso `back1.png` | Tema 6 · Verso azul | `NEAREST` |
+    | `theme6-red` | `assets/Theme6/` com verso `back2.png` | Tema 6 · Verso vermelho | `NEAREST` |
+  - **Theme5 excluído:** `assets/Theme5/README.txt` (Dani Maccari) proíbe explicitamente redistribuir os arquivos — publicar os PNGs no repositório/`dist` violaria a licença.
+  - **Theme3 excluído:** as 4 pintas são monocromáticas na mesma tinta coral `(255, 85, 85)` (preto/vermelho indistinguíveis, prejudicando a leitura das regras de alternância de cor) e o pacote não tem verso próprio.
+  - **Créditos e origem:** Theme6 exige atribuição conforme `readme.txt` — arte de **magory** (`magory.itch.io`, Tomasz Kucza), paleta **endesga-32** e fonte **Pixuf** de **erytau**; exibida no modal quando um tema Theme6 está selecionado e registrada no `README.md`. Theme1, Theme2 e Theme4 não trazem arquivo de licença/autor nos arquivos originais (foram fornecidos localmente em `assets/`), fato também registrado no `README.md`.
+- **Decisão (assets e URLs):**
+  - Os PNGs finais são **versionados em `public/themes/<id>/`** (o Vite copia `public/` para `dist/` sem passar pelo bundler), com **nomes uniformes** `<suit>-<rank>.png` (`suit` ∈ `clubs|diamonds|hearts|spades`, `rank` ∈ `1..13`) e `back.png` — 53 arquivos por tema, **6 × 53 = 318 PNGs (~310 KiB no total)**.
+  - A pasta bruta `assets/` entra no `.gitignore` (`/assets/`) e **nunca é modificada nem commitada**. O script manual `scripts/prepare-theme-assets.py` (Python 3 + Pillow, fora do build/CI) regenera `public/themes/` a partir de `assets/` de forma reproduzível.
+  - URLs são montadas com `import.meta.env.BASE_URL` em `themeAssetDescriptors(themeId, baseUrl)` (puro, testado com `/` e `/solitarie/`): funciona tanto na Vercel/dev (`base = "/"`) quanto no GitHub Pages (`base = "/solitarie/"`) sem caminhos absolutos hardcoded (invariante 8).
+  - **Pré-carregamento no `preload()`** da `GameScene` (`loadCardThemeTextures` em `src/view/themeTextures.ts`): como o total é ~310 KiB, carregar tudo no boot elimina corrida assíncrona de lazy-load e torna a troca de tema instantânea. Não usamos `ensureTextures` para skins porque ele tem *early-return* quando `card-back` já existe.
+- **Decisão (chaves, proporção e separação pura/Phaser):**
+  - `src/view/themes.ts` é **puro (sem Phaser)** e testado em Node (`tests/themes.test.ts`): guarda `CARD_THEMES`, IDs, labels, `pixelArt`, crédito, chave de storage (`solitarie:cardTheme`), resolução de chaves, descritores de assets `{ key, url }` e `parseStoredCardTheme` (fallback `"classic"` para valores inválidos/nulos).
+  - Chaves de textura: `classic` mantém as chaves históricas `card-${suit}-${rank}` e `card-back`; temas PNG usam namespace próprio `theme-${themeId}-card-${suit}-${rank}` e `theme-${themeId}-back` (sem colisão com o procedural nem entre variantes que compartilham faces, como `theme6-blue` e `theme6-red`). Slots e feltro continuam usando as texturas procedurais (`card-slot`, `card-slot-recycle`, `slot-${suit}`, `felt-bg`); o slot do estoque com cartas usa `cardBackTextureKeyFor(this.cardTheme)`.
+  - **Proporção `104:146` preservada:** `layout.ts` e `setDisplaySize(cardWidth, cardHeight)` não mudam. Pacotes com proporção nativa ligeiramente diferente (ex.: Theme1 `33×50`, Theme6 `32×42`) sofrem leve ajuste de proporção, trade-off aceito para não alterar o layout responsivo testado.
+  - **Ordem obrigatória em `CardView.sync`:** chamar `setTexture(...)` **antes** de `setDisplaySize(width, height)`. `setDisplaySize` calcula `scaleX = width / texture.width` com base na textura corrente; inverter a ordem fazia cartas de skins menores (33×50 ou 32×42) herdarem a escala da textura procedural (208×292) e encolherem na tela (bug capturado na validação no navegador).
+  - Filtros de textura são aplicados após o load em `applyCardThemeTextureFilters` (`Texture.setFilter` → `TextureSource.scaleMode` e `gl.TEXTURE_MAG_FILTER`/`MIN_FILTER`): `NEAREST` para pixel art (Theme1, Theme4, Theme6 — evita borrado) e `LINEAR` para Theme2 (anti-aliased).
+- **Decisão (UI, persistência e isolamento de input):**
+  - Botão **Tema** no header (`T` também abre) com posicionamento calculado por função pura `createHeaderLayout(w, metrics)` em `src/view/headerLayout.ts` (testada em `tests/headerLayout.test.ts` de 280 px a 2560 px): calcula escala/posição dos 4 botões e dos textos (`título`, `jogadas/tempo`, `ajuda`) garantindo zero sobreposição em qualquer largura (em telas `< 680` o rótulo de Novo jogo encurta para `"Novo"`).
+  - Modal `ThemeSelector` (`src/view/ThemeSelector.ts`, SRP) em container próprio com `setInteractive()` no backdrop e no painel: preview de Ás de copas + verso de cada tema, marca `✓` na opção ativa, crédito do pacote e botão **Fechar**. Fecha ao escolher uma opção, clicar fora do painel (backdrop), clicar em Fechar ou pressionar `Esc`.
+  - Enquanto o modal está aberto (`themeSelector.isOpen`), `onPointerDown` e o handler global de teclado ignoram ações de jogo (`Z`, `N`, `H`, `Espaço` não disparam jogadas atrás do modal); `Escape` fecha o modal. Ao abrir, qualquer arraste em andamento é cancelado (`cancelDrag()`).
+  - Escolher um tema apenas atualiza `this.cardTheme`, re-sincroniza as `CardView`s existentes via `syncFromState(this.controller.state)` e salva a preferência em `localStorage` (`"solitarie:cardTheme"`, leitura/escrita com `try/catch` para ambientes com storage bloqueado). **Não** reinicia a partida, **não** limpa o undo e **não** altera o cronômetro (`GameClock`).
+- **Consequências:** O visual padrão continua idêntico ao procedural original para quem não trocar de tema; o bundle JS cresce pouco (imagens ficam estáticas em `public/`), o deploy continua 100% estático funcionando em qualquer subcaminho e a lógica de temas/posicionamento de header permanece testável em Node sem browser.
