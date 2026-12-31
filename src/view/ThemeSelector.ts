@@ -23,6 +23,7 @@ interface OptionRow {
   readonly container: Phaser.GameObjects.Container;
   readonly paint: (selected: boolean, hovered: boolean) => void;
   readonly check: Phaser.GameObjects.Text;
+  readonly reset: () => void;
 }
 
 export interface ThemeSelectorOptions {
@@ -41,6 +42,8 @@ export class ThemeSelector {
   private readonly creditText: Phaser.GameObjects.Text;
   private readonly rows: OptionRow[] = [];
   private readonly closeButton: ButtonHandle;
+  private readonly panelScreenRect = new Phaser.Geom.Rectangle(0, 0, PANEL_WIDTH, PANEL_HEIGHT);
+  private blockerPressedOutsidePanel = false;
 
   constructor(scene: Phaser.Scene, options: ThemeSelectorOptions) {
     this.scene = scene;
@@ -53,13 +56,24 @@ export class ThemeSelector {
       new Phaser.Geom.Rectangle(0, 0, 10, 10),
       Phaser.Geom.Rectangle.Contains,
     );
-    this.blocker.on("pointerdown", () => this.close());
+    this.blocker.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
+      this.blockerPressedOutsidePanel = pointer.leftButtonDown() && !this.pointerInsidePanel(pointer);
+    });
+    this.blocker.on("pointerup", (pointer: Phaser.Input.Pointer) => {
+      const shouldClose =
+        pointer.button === 0 && this.blockerPressedOutsidePanel && !this.pointerInsidePanel(pointer);
+      this.blockerPressedOutsidePanel = false;
+      if (shouldClose) this.close();
+    });
+    this.blocker.on("pointerout", () => {
+      this.blockerPressedOutsidePanel = false;
+    });
 
     const panelBg = scene.add.graphics();
     panelBg.fillStyle(0x064e3b, 0.98).fillRoundedRect(0, 0, PANEL_WIDTH, PANEL_HEIGHT, 18);
     panelBg.lineStyle(2, 0x4ade80, 0.85).strokeRoundedRect(0, 0, PANEL_WIDTH, PANEL_HEIGHT, 18);
     panelBg.setInteractive(
-      new Phaser.Geom.Rectangle(0, 0, PANEL_WIDTH, PANEL_HEIGHT),
+      new Phaser.Geom.Rectangle(PANEL_WIDTH / 2, PANEL_HEIGHT / 2, PANEL_WIDTH, PANEL_HEIGHT),
       Phaser.Geom.Rectangle.Contains,
     );
 
@@ -119,11 +133,15 @@ export class ThemeSelector {
 
   open(): void {
     this.refreshSelectionStyles();
+    this.blockerPressedOutsidePanel = false;
     this.root.setVisible(true);
     this.scene.children.bringToTop(this.root);
   }
 
   close(): void {
+    this.blockerPressedOutsidePanel = false;
+    this.resetRowInteractions();
+    this.closeButton.resetInteraction();
     this.root.setVisible(false);
   }
 
@@ -148,9 +166,10 @@ export class ThemeSelector {
     const safeScale = Math.max(0.4, scale);
     const scaledW = PANEL_WIDTH * safeScale;
     const scaledH = PANEL_HEIGHT * safeScale;
-    this.panel
-      .setPosition((viewportWidth - scaledW) / 2, (viewportHeight - scaledH) / 2)
-      .setScale(safeScale);
+    const panelX = (viewportWidth - scaledW) / 2;
+    const panelY = (viewportHeight - scaledH) / 2;
+    this.panel.setPosition(panelX, panelY).setScale(safeScale);
+    this.panelScreenRect.setTo(panelX, panelY, scaledW, scaledH);
   }
 
   private createOptionRow(id: CardThemeId, label: string, top: number): OptionRow {
@@ -182,9 +201,12 @@ export class ThemeSelector {
       })
       .setOrigin(0.5);
 
-    const paint = (selected: boolean, hovered: boolean) => {
+    let hovered = false;
+    let pressed = false;
+    const paint = (selected: boolean, hover: boolean) => {
       bg.clear();
-      bg.fillStyle(selected ? 0x166534 : hovered ? 0x115e46 : 0x0b3f30, 1);
+      const fill = selected ? 0x166534 : hover ? 0x115e46 : 0x0b3f30;
+      bg.fillStyle(fill, 1);
       bg.fillRoundedRect(0, 0, ROW_WIDTH, ROW_HEIGHT, 10);
       bg.lineStyle(selected ? 2 : 1, selected ? 0x86efac : 0x2f6f5e, 1);
       bg.strokeRoundedRect(0, 0, ROW_WIDTH, ROW_HEIGHT, 10);
@@ -194,15 +216,35 @@ export class ThemeSelector {
     const container = this.scene.add.container(PANEL_PADDING, top, [bg, face, back, text, check]);
     container.setSize(ROW_WIDTH, ROW_HEIGHT);
     container.setInteractive(
-      new Phaser.Geom.Rectangle(0, 0, ROW_WIDTH, ROW_HEIGHT),
+      new Phaser.Geom.Rectangle(ROW_WIDTH / 2, ROW_HEIGHT / 2, ROW_WIDTH, ROW_HEIGHT),
       Phaser.Geom.Rectangle.Contains,
     );
     container.input!.cursor = "pointer";
-    container.on("pointerover", () => paint(this.selectedId === id, true));
-    container.on("pointerout", () => paint(this.selectedId === id, false));
-    container.on("pointerdown", () => this.choose(id));
+    const reset = () => {
+      hovered = false;
+      pressed = false;
+      paint(this.selectedId === id, false);
+    };
+    container.on("pointerover", () => {
+      hovered = true;
+      paint(this.selectedId === id, hovered || pressed);
+    });
+    container.on("pointerout", () => {
+      reset();
+    });
+    container.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
+      if (!pointer.leftButtonDown()) return;
+      pressed = true;
+      paint(this.selectedId === id, true);
+    });
+    container.on("pointerup", (pointer: Phaser.Input.Pointer) => {
+      const shouldSelect = pointer.button === 0 && pressed;
+      pressed = false;
+      paint(this.selectedId === id, hovered);
+      if (shouldSelect) this.choose(id);
+    });
 
-    return { id, container, paint, check };
+    return { id, container, paint, check, reset };
   }
 
   private choose(id: CardThemeId): void {
@@ -214,8 +256,19 @@ export class ThemeSelector {
 
   private refreshSelectionStyles(): void {
     for (const row of this.rows) {
+      row.reset();
       row.paint(row.id === this.selectedId, false);
     }
     this.creditText.setText(getCardThemeInfo(this.selectedId).credit ?? "");
+  }
+
+  private resetRowInteractions(): void {
+    for (const row of this.rows) {
+      row.reset();
+    }
+  }
+
+  private pointerInsidePanel(pointer: Phaser.Input.Pointer): boolean {
+    return this.panelScreenRect.contains(pointer.worldX, pointer.worldY);
   }
 }

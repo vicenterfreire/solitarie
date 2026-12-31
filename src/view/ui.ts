@@ -4,6 +4,7 @@ export interface ButtonHandle {
   container: Phaser.GameObjects.Container;
   setLabel(text: string): void;
   setEnabled(enabled: boolean): void;
+  resetInteraction(): void;
 }
 
 export function createButton(
@@ -27,10 +28,15 @@ export function createButton(
 
   const container = scene.add.container(x, y, [background, text]);
   container.setSize(width, height);
-  container.setInteractive(new Phaser.Geom.Rectangle(0, 0, width, height), Phaser.Geom.Rectangle.Contains);
+  container.setInteractive(
+    new Phaser.Geom.Rectangle(width / 2, height / 2, width, height),
+    Phaser.Geom.Rectangle.Contains,
+  );
   container.input!.cursor = "pointer";
 
   let enabled = true;
+  let pressed = false;
+  let hovered = false;
 
   const paint = (fillColor: number, borderColor: number, alpha: number) => {
     background.clear();
@@ -40,17 +46,43 @@ export function createButton(
     background.strokeRoundedRect(0, 0, width, height, 8);
   };
 
-  paint(0x14532d, 0x4ade80, 1);
-  text.setAlpha(1);
+  const paintForState = () => {
+    if (!enabled) {
+      paint(0x1f3b2d, 0x3f5c4d, 0.7);
+      text.setAlpha(0.45);
+      return;
+    }
+    text.setAlpha(1);
+    if (pressed) paint(0x052e16, 0xbbf7d0, 1);
+    else if (hovered) paint(0x166534, 0x86efac, 1);
+    else paint(0x14532d, 0x4ade80, 1);
+  };
+
+  paintForState();
 
   container.on("pointerover", () => {
-    if (enabled) paint(0x166534, 0x86efac, 1);
+    hovered = true;
+    paintForState();
   });
   container.on("pointerout", () => {
-    paint(enabled ? 0x14532d : 0x1f3b2d, enabled ? 0x4ade80 : 0x3f5c4d, enabled ? 1 : 0.7);
+    hovered = false;
+    pressed = false;
+    paintForState();
   });
-  container.on("pointerdown", () => {
-    if (enabled) onClick();
+  container.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
+    if (!enabled || !pointer.leftButtonDown()) return;
+    pressed = true;
+    paintForState();
+  });
+  container.on("pointerup", (pointer: Phaser.Input.Pointer) => {
+    if (!enabled || !pressed || pointer.button !== 0) {
+      pressed = false;
+      paintForState();
+      return;
+    }
+    pressed = false;
+    paintForState();
+    onClick();
   });
 
   return {
@@ -60,9 +92,14 @@ export function createButton(
     },
     setEnabled(value: boolean) {
       enabled = value;
-      text.setAlpha(value ? 1 : 0.45);
-      paint(value ? 0x14532d : 0x1f3b2d, value ? 0x4ade80 : 0x3f5c4d, value ? 1 : 0.7);
-      if (container.input) container.input.cursor = value ? "pointer" : "default";
+      if (!enabled) pressed = false;
+      if (container.input) container.input.cursor = enabled ? "pointer" : "default";
+      paintForState();
+    },
+    resetInteraction() {
+      hovered = false;
+      pressed = false;
+      paintForState();
     },
   };
 }

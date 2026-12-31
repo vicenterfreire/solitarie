@@ -402,6 +402,7 @@ export class GameScene extends Phaser.Scene {
     const label = `Tempo: ${formatDuration(this.clock.elapsedSeconds)}`;
     if (this.timerText.text !== label) {
       this.timerText.setText(label);
+      this.positionHeader();
     }
   }
 
@@ -474,7 +475,9 @@ export class GameScene extends Phaser.Scene {
       state.stock.length > 0 ? `${state.stock.length} cartas` : state.waste.length > 0 ? "Reciclar" : "",
     );
 
-    this.movesText.setText(`Jogadas: ${state.moves}`);
+    const movesLabel = `Jogadas: ${state.moves}`;
+    const movesChanged = this.movesText.text !== movesLabel;
+    this.movesText.setText(movesLabel);
     this.undoButton.setEnabled(this.controller.canUndo);
 
     if (state.status === "won") {
@@ -483,6 +486,7 @@ export class GameScene extends Phaser.Scene {
       this.clock.resume();
     }
     this.refreshTimerText();
+    if (movesChanged) this.positionHeader();
 
     this.winContainer.setVisible(state.status === "won");
     if (state.status === "won") {
@@ -508,7 +512,16 @@ export class GameScene extends Phaser.Scene {
 
   private openThemeSelector(): void {
     this.cancelDrag();
+    this.resetHeaderButtonInteractions();
+    this.themeSelector.layout(this.layout.width, this.layout.height);
     this.themeSelector.open();
+  }
+
+  private resetHeaderButtonInteractions(): void {
+    this.newGameButton.resetInteraction();
+    this.undoButton.resetInteraction();
+    this.hintButton.resetInteraction();
+    this.themeButton.resetInteraction();
   }
 
   private loadStoredTheme(): CardThemeId {
