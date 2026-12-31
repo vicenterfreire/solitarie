@@ -14,13 +14,15 @@ import {
 } from "../src/view/themes";
 
 describe("registro de temas das cartas", () => {
-  it("inclui Clássico mais T1, T2, T4 (claro/escuro) e T6 (azul/vermelho), sem Theme3 nem Theme5", () => {
+  it("inclui Clássico, T1-T4, T5 e T6 (azul/vermelho), com T3 e T5 habilitados", () => {
     expect(CARD_THEME_IDS).toEqual([
       "classic",
       "theme1",
       "theme2",
+      "theme3",
       "theme4-light",
       "theme4-dark",
+      "theme5",
       "theme6-blue",
       "theme6-red",
     ]);
@@ -41,7 +43,7 @@ describe("registro de temas das cartas", () => {
         }
       }
     }
-    expect(new Set(allKeys).size).toBe(7 * 53);
+    expect(new Set(allKeys).size).toBe(9 * 53);
   });
 
   it("mantém o Clássico nas chaves procedurais históricas", () => {
@@ -58,7 +60,7 @@ describe("registro de temas das cartas", () => {
     );
   });
 
-  it("marca pixelArt apenas nos pacotes de pixel art", () => {
+  it("marca pixelArt e créditos conforme a origem do tema", () => {
     expect(getCardThemeInfo("theme1").pixelArt).toBe(true);
     expect(getCardThemeInfo("theme4-light").pixelArt).toBe(true);
     expect(getCardThemeInfo("theme4-dark").pixelArt).toBe(true);
@@ -66,7 +68,10 @@ describe("registro de temas das cartas", () => {
     expect(getCardThemeInfo("theme6-red").pixelArt).toBe(true);
     expect(getCardThemeInfo("classic").pixelArt).toBe(false);
     expect(getCardThemeInfo("theme2").pixelArt).toBe(false);
+    expect(getCardThemeInfo("theme3").pixelArt).toBe(false);
+    expect(getCardThemeInfo("theme5").pixelArt).toBe(false);
     expect(getCardThemeInfo("theme6-blue").credit).toContain("magory");
+    expect(getCardThemeInfo("theme5").credit).toContain("Dani Maccari");
   });
 });
 
@@ -76,7 +81,7 @@ describe("parseStoredCardTheme / isCardThemeId", () => {
       expect(isCardThemeId(id)).toBe(true);
       expect(parseStoredCardTheme(id)).toBe(id);
     }
-    for (const bad of ["", "theme3", "theme5", "CLASSIC", "constructor", "__proto__", null]) {
+    for (const bad of ["", "theme99", "CLASSIC", "constructor", "__proto__", null]) {
       expect(isCardThemeId(bad ?? "")).toBe(false);
       expect(parseStoredCardTheme(bad)).toBe("classic");
     }

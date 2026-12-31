@@ -4,8 +4,10 @@ export const CARD_THEME_IDS = [
   "classic",
   "theme1",
   "theme2",
+  "theme3",
   "theme4-light",
   "theme4-dark",
+  "theme5",
   "theme6-blue",
   "theme6-red",
 ] as const;
@@ -27,8 +29,16 @@ export const CARD_THEMES: readonly CardThemeInfo[] = [
   { id: "classic", label: "Clássico", source: "procedural", pixelArt: false, credit: null },
   { id: "theme1", label: "Tema 1 · Pixel minimalista", source: "png", pixelArt: true, credit: null },
   { id: "theme2", label: "Tema 2 · Contorno clássico", source: "png", pixelArt: false, credit: null },
+  { id: "theme3", label: "Tema 3 · Coral escuro", source: "png", pixelArt: false, credit: null },
   { id: "theme4-light", label: "Tema 4 · Claro", source: "png", pixelArt: true, credit: null },
   { id: "theme4-dark", label: "Tema 4 · Escuro", source: "png", pixelArt: true, credit: null },
+  {
+    id: "theme5",
+    label: "Tema 5 · Cute Cards",
+    source: "png",
+    pixelArt: false,
+    credit: "Arte: Dani Maccari (dani-maccari.itch.io)",
+  },
   {
     id: "theme6-blue",
     label: "Tema 6 · Verso azul",
