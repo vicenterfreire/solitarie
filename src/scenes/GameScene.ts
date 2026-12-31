@@ -585,7 +585,7 @@ export class GameScene extends Phaser.Scene {
     if (!cards || cards.length === 0) return;
 
     const topId = cardId(cards[0]);
-    const now = this.time.now;
+    const now = performance.now();
     if (
       hit.source.kind !== "foundation" &&
       this.lastTap &&
@@ -618,6 +618,7 @@ export class GameScene extends Phaser.Scene {
       const distance = Math.hypot(x - this.press.startX, y - this.press.startY);
       if (distance < DRAG_THRESHOLD_PX) return;
       this.press.dragging = true;
+      this.lastTap = null;
       this.drawValidTargets(this.press.source);
     }
 
