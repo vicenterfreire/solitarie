@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TABLEAU_COLUMNS } from "../src/model/klondike";
-import { Card, SUITS, Suit, cardId } from "../src/model/types";
+import { Card, Suit, cardId } from "../src/model/types";
 import { createBoardLayout, hitTestBoard } from "../src/view/layout";
 
 function c(suit: Suit, rank: number, faceUp = true): Card {
@@ -36,8 +36,8 @@ describe("createBoardLayout — responsividade", () => {
       expect(slot.y + slot.height).toBeLessThan(layout.height);
     }
 
-    for (const suit of SUITS) {
-      const rect = layout.foundationRect(suit);
+    for (let slot = 0; slot < 4; slot += 1) {
+      const rect = layout.foundationRect(slot);
       expect(rect.x + rect.width).toBeLessThanOrEqual(w);
       expect(rect.x).toBeGreaterThanOrEqual(layout.wasteRect.x);
     }
@@ -64,7 +64,7 @@ describe("createBoardLayout — responsividade", () => {
     const waste = Array.from({ length: 8 }, (_, i) => c("hearts", i + 1));
     const positions = layout.wastePositions(waste);
     const rightmost = Math.max(...positions.map((p) => p.x)) + layout.cardWidth;
-    expect(rightmost).toBeLessThan(layout.foundationRect("spades").x);
+    expect(rightmost).toBeLessThan(layout.foundationRect(0).x);
   });
 });
 

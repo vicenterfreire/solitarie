@@ -1,7 +1,7 @@
 import { TABLEAU_COLUMNS } from "../model/klondike";
 import { Card, MoveSource, SUITS, Suit } from "../model/types";
 
-/** Tamanho lógico das texturas base (Canvas 2D em 2x); o layout escala sem distorcer. */
+/** Tamanho lógico das texturas base (Canvas 2D em escala maior para nitidez); o layout escala sem distorcer. */
 export const CARD_WIDTH = 104;
 export const CARD_HEIGHT = 146;
 
@@ -20,8 +20,8 @@ const FACE_DOWN_RATIO = 14 / 146;
 const FACE_UP_RATIO = 30 / 146;
 const WASTE_FAN_RATIO = 0.2;
 
-/** Ordem visual clássica das fundações. */
-export const FOUNDATION_ORDER: readonly Suit[] = ["spades", "hearts", "diamonds", "clubs"];
+/** Quantidade de posições de fundação no topo (cada slot recebe um naipe livremente). */
+export const FOUNDATION_SLOT_COUNT = 4;
 
 export interface Point {
   x: number;
@@ -49,7 +49,7 @@ export interface BoardLayout {
   readonly stockRect: Rect;
   readonly wasteRect: Rect;
   columnX(columnIndex: number): number;
-  foundationRect(suit: Suit): Rect;
+  foundationRect(slotIndex: number): Rect;
   tableauSlotRect(columnIndex: number): Rect;
   tableauPositionsAt(columnIndex: number, column: readonly Card[]): Point[];
   wastePositions(waste: readonly Card[]): Point[];
@@ -101,9 +101,8 @@ export function createBoardLayout(viewportWidth: number, viewportHeight: number)
 
     columnX,
 
-    foundationRect(suit: Suit): Rect {
-      const index = FOUNDATION_ORDER.indexOf(suit);
-      return { x: columnX(3 + index), y: topRowY, width: cardWidth, height: cardHeight };
+    foundationRect(slotIndex: number): Rect {
+      return { x: columnX(3 + slotIndex), y: topRowY, width: cardWidth, height: cardHeight };
     },
 
     tableauSlotRect(columnIndex: number): Rect {
@@ -148,7 +147,7 @@ export function hitTestBoard(
   waste: readonly Card[],
   tableau: readonly (readonly Card[])[],
   foundations: Record<Suit, readonly Card[]>,
-  positions: Map<string, Point>,
+  positions: ReadonlyMap<string, Point>,
   x: number,
   y: number,
   idOf: (card: Card) => string,

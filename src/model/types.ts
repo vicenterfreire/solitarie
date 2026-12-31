@@ -16,7 +16,7 @@ export type MoveSource =
 
 export type MoveTarget =
   | { kind: "tableau"; column: number }
-  | { kind: "foundation"; suit: Suit };
+  | { kind: "foundation"; slot: number };
 
 export interface Move {
   source: MoveSource;
@@ -31,6 +31,8 @@ export interface GameState {
   waste: Card[];
   tableau: Card[][];
   foundations: Record<Suit, Card[]>;
+  /** Qual naipe está atribuído a cada slot de fundação (0..3). null = livre. */
+  foundationSlots: (Suit | null)[];
   status: GameStatus;
   moves: number;
 }

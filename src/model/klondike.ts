@@ -31,9 +31,16 @@ export function createGame(random: () => number = Math.random): GameState {
     waste: [],
     tableau,
     foundations: { clubs: [], diamonds: [], hearts: [], spades: [] },
+    foundationSlots: [null, null, null, null],
     status: "playing",
     moves: 0,
   };
+}
+
+export function foundationSlotIndexForSuit(state: GameState, suit: Suit): number {
+  const existing = state.foundationSlots.findIndex((s) => s === suit);
+  if (existing !== -1) return existing;
+  return state.foundationSlots.findIndex((s) => s === null);
 }
 
 export function canPlaceOnFoundation(card: Card, foundation: readonly Card[]): boolean {
@@ -76,12 +83,17 @@ export function isValidMove(state: GameState, source: MoveSource, target: MoveTa
   if (!movingCards || movingCards.length === 0) return false;
 
   if (target.kind === "foundation") {
-    return (
-      movingCards.length === 1 &&
-      source.kind !== "foundation" &&
-      movingCards[0].suit === target.suit &&
-      canPlaceOnFoundation(movingCards[0], state.foundations[target.suit])
-    );
+    if (movingCards.length !== 1 || source.kind === "foundation") return false;
+    const slotCount = state.foundationSlots.length;
+    if (!Number.isInteger(target.slot) || target.slot < 0 || target.slot >= slotCount) {
+      return false;
+    }
+    const card = movingCards[0];
+    const slotSuit = state.foundationSlots[target.slot];
+    if (slotSuit !== null && slotSuit !== card.suit) return false;
+    const existingSlot = state.foundationSlots.findIndex((s) => s === card.suit);
+    if (existingSlot !== -1 && existingSlot !== target.slot) return false;
+    return canPlaceOnFoundation(card, state.foundations[card.suit]);
   }
 
   return canPlaceOnTableau(movingCards[0], state.tableau[target.column]);
@@ -106,6 +118,7 @@ export function applyMove(state: GameState, move: Move): GameState {
       hearts: [...state.foundations.hearts],
       spades: [...state.foundations.spades],
     },
+    foundationSlots: [...state.foundationSlots],
     moves: state.moves + 1,
   };
 
@@ -142,16 +155,19 @@ export function drawStock(state: GameState): GameState {
 export function canMoveToFoundation(state: GameState, source: MoveSource): boolean {
   const cards = getSourceCards(state, source);
   if (!cards || cards.length !== 1) return false;
-  return isValidMove(state, source, { kind: "foundation", suit: cards[0].suit });
+  const slot = foundationSlotIndexForSuit(state, cards[0].suit);
+  if (slot === -1) return false;
+  return isValidMove(state, source, { kind: "foundation", slot });
 }
 
 export function moveToFoundation(state: GameState, source: MoveSource): GameState {
   const cards = getSourceCards(state, source);
-  if (!cards || !canMoveToFoundation(state, source)) return state;
-  return applyMove(state, {
-    source,
-    target: { kind: "foundation", suit: cards[0].suit },
-  });
+  if (!cards || cards.length !== 1) return state;
+  const slot = foundationSlotIndexForSuit(state, cards[0].suit);
+  if (slot === -1) return state;
+  const move: Move = { source, target: { kind: "foundation", slot } };
+  if (!isValidMove(state, move.source, move.target)) return state;
+  return applyMove(state, move);
 }
 
 export function isWon(state: GameState): boolean {
@@ -172,7 +188,9 @@ export function findHint(state: GameState): Move | "draw" | null {
   for (const source of sources) {
     const cards = getSourceCards(state, source);
     if (!cards || cards.length !== 1) continue;
-    const target: MoveTarget = { kind: "foundation", suit: cards[0].suit };
+    const slot = foundationSlotIndexForSuit(state, cards[0].suit);
+    if (slot === -1) continue;
+    const target: MoveTarget = { kind: "foundation", slot };
     if (isValidMove(state, source, target)) return { source, target };
   }
 
@@ -202,7 +220,11 @@ function removeFromSource(state: GameState, source: MoveSource): void {
 
 function addToTarget(state: GameState, cards: Card[], target: MoveTarget): void {
   if (target.kind === "foundation") {
-    state.foundations[target.suit as Suit].push(cards[0]);
+    const card = cards[0];
+    if (state.foundationSlots[target.slot] === null) {
+      state.foundationSlots[target.slot] = card.suit;
+    }
+    state.foundations[card.suit].push(card);
   } else {
     state.tableau[target.column].push(...cards);
   }

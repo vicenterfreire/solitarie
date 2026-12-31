@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { Card, SUITS, Suit, cardColor } from "../model/types";
-import { BOARD_HEIGHT, BOARD_WIDTH, CARD_HEIGHT, CARD_WIDTH, FOUNDATION_ORDER } from "./layout";
+import { BOARD_HEIGHT, BOARD_WIDTH, CARD_HEIGHT, CARD_WIDTH } from "./layout";
 
 export const CARD_BACK_KEY = "card-back";
 export const SLOT_KEY = "card-slot";
@@ -28,7 +28,7 @@ export function ensureTextures(scene: Phaser.Scene): void {
   addCanvasTexture(scene, SLOT_KEY, CARD_WIDTH, CARD_HEIGHT, drawEmptySlot);
   addCanvasTexture(scene, RECYCLE_SLOT_KEY, CARD_WIDTH, CARD_HEIGHT, drawRecycleSlot);
 
-  for (const suit of FOUNDATION_ORDER) {
+  for (const suit of SUITS) {
     addCanvasTexture(scene, foundationSlotTextureKey(suit), CARD_WIDTH, CARD_HEIGHT, (ctx) => {
       drawEmptySlot(ctx);
       ctx.save();

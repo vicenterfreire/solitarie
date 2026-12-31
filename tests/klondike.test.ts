@@ -26,6 +26,7 @@ function makeState(partial: Partial<GameState>): GameState {
     waste: [],
     tableau: [[], [], [], [], [], [], []],
     foundations: emptyFoundations(),
+    foundationSlots: [null, null, null, null],
     status: "playing",
     moves: 0,
     ...partial,
@@ -198,14 +199,16 @@ describe("movimentos", () => {
     const state = makeState({
       tableau: [[card("hearts", 1), card("hearts", 2)], [], [], [], [], [], []],
       foundations: { ...emptyFoundations(), hearts: [card("hearts", 1)] },
+      foundationSlots: ["hearts", null, null, null],
     });
-    expect(isValidMove(state, { kind: "tableau", column: 0, index: 0 }, { kind: "foundation", suit: "hearts" })).toBe(false);
-    expect(isValidMove(state, { kind: "tableau", column: 0, index: 1 }, { kind: "foundation", suit: "hearts" })).toBe(true);
+    expect(isValidMove(state, { kind: "tableau", column: 0, index: 0 }, { kind: "foundation", slot: 0 })).toBe(false);
+    expect(isValidMove(state, { kind: "tableau", column: 0, index: 1 }, { kind: "foundation", slot: 0 })).toBe(true);
   });
 
   it("autoMoveToFoundation move carta elegível para seu naipe", () => {
     const state = makeState({
       foundations: { ...emptyFoundations(), hearts: [card("hearts", 1)] },
+      foundationSlots: [null, null, "hearts", null],
       waste: [card("hearts", 2)],
     });
     const next = moveToFoundation(state, { kind: "waste" });
@@ -216,6 +219,7 @@ describe("movimentos", () => {
   it("permite devolver carta da fundação para o tableau", () => {
     const state = makeState({
       foundations: { ...emptyFoundations(), clubs: [card("clubs", 1)] },
+      foundationSlots: [null, "clubs", null, null],
       tableau: [[card("hearts", 2)], [], [], [], [], [], []],
     });
     const next = applyMove(state, {
@@ -236,13 +240,78 @@ describe("movimentos", () => {
         hearts: [...full("hearts"), card("hearts", 13)],
         spades: full("spades"),
       },
+      foundationSlots: ["clubs", "diamonds", "hearts", "spades"],
     });
     const next = applyMove(state, {
       source: { kind: "waste" },
-      target: { kind: "foundation", suit: "spades" },
+      target: { kind: "foundation", slot: 3 },
     });
     expect(isWon(next)).toBe(true);
     expect(next.status).toBe("won");
+  });
+
+  it("permite colocar Ás em qualquer slot livre e reserva esse slot para o naipe", () => {
+    const state = makeState({
+      waste: [card("spades", 1)],
+      tableau: [[card("hearts", 1)], [], [], [], [], [], []],
+    });
+    const afterSpades = applyMove(state, {
+      source: { kind: "waste" },
+      target: { kind: "foundation", slot: 2 },
+    });
+    expect(afterSpades.foundations.spades.map((c) => c.rank)).toEqual([1]);
+    expect(afterSpades.foundationSlots).toEqual([null, null, "spades", null]);
+
+    // Slot 2 agora só aceita espadas; Ás de copas pode ir para outro slot livre (ex.: 3).
+    expect(isValidMove(afterSpades, { kind: "tableau", column: 0, index: 0 }, { kind: "foundation", slot: 2 })).toBe(false);
+    expect(isValidMove(afterSpades, { kind: "tableau", column: 0, index: 0 }, { kind: "foundation", slot: 3 })).toBe(true);
+
+    const afterHearts = applyMove(afterSpades, {
+      source: { kind: "tableau", column: 0, index: 0 },
+      target: { kind: "foundation", slot: 3 },
+    });
+    expect(afterHearts.foundationSlots).toEqual([null, null, "spades", "hearts"]);
+    // Estado anterior não foi mutado (imutabilidade p/ undo).
+    expect(state.foundationSlots).toEqual([null, null, null, null]);
+    expect(afterSpades.tableau[0]).toHaveLength(1);
+  });
+
+  it("impede que o mesmo naipe seja movido para dois slots diferentes", () => {
+    const state = makeState({
+      waste: [card("clubs", 1)],
+      foundations: { ...emptyFoundations(), clubs: [card("clubs", 2)] },
+      foundationSlots: ["clubs", null, null, null],
+    });
+    const clubsTwoInTableau = makeState({
+      tableau: [[card("clubs", 3)], [], [], [], [], [], []],
+      foundations: { ...emptyFoundations(), clubs: [card("clubs", 1), card("clubs", 2)] },
+      foundationSlots: ["clubs", null, null, null],
+    });
+    expect(isValidMove(clubsTwoInTableau, { kind: "tableau", column: 0, index: 0 }, { kind: "foundation", slot: 1 })).toBe(false);
+    expect(isValidMove(clubsTwoInTableau, { kind: "tableau", column: 0, index: 0 }, { kind: "foundation", slot: 0 })).toBe(true);
+    expect(isValidMove(state, { kind: "waste" }, { kind: "foundation", slot: 99 })).toBe(false);
+  });
+
+  it("mantém a reserva do slot mesmo se a pilha voltar a ficar vazia no tableau", () => {
+    const state = makeState({
+      foundations: { ...emptyFoundations(), diamonds: [card("diamonds", 2)] },
+      foundationSlots: [null, "diamonds", null, null],
+      tableau: [[card("clubs", 3)], [], [], [], [], [], []],
+    });
+    const back = applyMove(state, {
+      source: { kind: "foundation", suit: "diamonds" },
+      target: { kind: "tableau", column: 0 },
+    });
+    expect(back.foundations.diamonds).toHaveLength(0);
+    expect(back.foundationSlots).toEqual([null, "diamonds", null, null]);
+    expect(state.foundations.diamonds).toHaveLength(1);
+
+    const otherAce = makeState({
+      ...back,
+      tableau: [[card("hearts", 1)], [], [], [], [], [], []],
+    });
+    expect(isValidMove(otherAce, { kind: "tableau", column: 0, index: 0 }, { kind: "foundation", slot: 1 })).toBe(false);
+    expect(isValidMove(otherAce, { kind: "tableau", column: 0, index: 0 }, { kind: "foundation", slot: 2 })).toBe(true);
   });
 });
 
@@ -254,7 +323,18 @@ describe("findHint", () => {
     });
     expect(findHint(state)).toEqual({
       source: { kind: "waste" },
-      target: { kind: "foundation", suit: "hearts" },
+      target: { kind: "foundation", slot: 0 },
+    });
+  });
+
+  it("sugere o slot livre seguinte para Ás quando slots anteriores já têm outros naipes", () => {
+    const state = makeState({
+      waste: [card("clubs", 1)],
+      foundationSlots: ["hearts", null, null, null],
+    });
+    expect(findHint(state)).toEqual({
+      source: { kind: "waste" },
+      target: { kind: "foundation", slot: 1 },
     });
   });
 

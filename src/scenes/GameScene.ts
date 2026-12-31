@@ -6,7 +6,7 @@ import { GameController } from "../services/GameController";
 import { CardView } from "../view/CardView";
 import {
   BoardLayout,
-  FOUNDATION_ORDER,
+  FOUNDATION_SLOT_COUNT,
   Point,
   Rect,
   containsPoint,
@@ -146,8 +146,8 @@ export class GameScene extends Phaser.Scene {
     this.stockSlotImage = makeSlot(SLOT_KEY);
     this.wasteSlotImage = makeSlot(SLOT_KEY);
 
-    for (const suit of FOUNDATION_ORDER) {
-      this.foundationSlotImages.push(makeSlot(foundationSlotTextureKey(suit)));
+    for (let i = 0; i < FOUNDATION_SLOT_COUNT; i += 1) {
+      this.foundationSlotImages.push(makeSlot(SLOT_KEY));
     }
 
     for (let col = 0; col < TABLEAU_COLUMNS; col += 1) {
@@ -174,7 +174,7 @@ export class GameScene extends Phaser.Scene {
 
     place(this.stockSlotImage, this.layout.stockRect);
     place(this.wasteSlotImage, this.layout.wasteRect);
-    FOUNDATION_ORDER.forEach((suit, i) => place(this.foundationSlotImages[i], this.layout.foundationRect(suit)));
+    this.foundationSlotImages.forEach((image, i) => place(image, this.layout.foundationRect(i)));
     this.tableauSlotImages.forEach((image, col) => place(image, this.layout.tableauSlotRect(col)));
 
     this.stockInfoText
@@ -451,12 +451,13 @@ export class GameScene extends Phaser.Scene {
       this.placeCard(state.waste[index], pos, 100 + index);
     });
 
-    for (const suit of SUITS) {
-      const rect = this.layout.foundationRect(suit);
+    state.foundationSlots.forEach((suit, slot) => {
+      const rect = this.layout.foundationRect(slot);
+      if (!suit) return;
       state.foundations[suit].forEach((card, index) => {
-        this.placeCard(card, { x: rect.x, y: rect.y }, 200 + index);
+        this.placeCard(card, { x: rect.x, y: rect.y }, 200 + slot * 20 + index);
       });
-    }
+    });
 
     state.tableau.forEach((column, colIndex) => {
       this.layout.tableauPositionsAt(colIndex, column).forEach((pos, index) => {
@@ -471,6 +472,13 @@ export class GameScene extends Phaser.Scene {
           ? RECYCLE_SLOT_KEY
           : SLOT_KEY;
     this.stockSlotImage.setTexture(stockTexture);
+    state.foundationSlots.forEach((suit, slot) => {
+      const image = this.foundationSlotImages[slot];
+      if (!image) return;
+      image
+        .setTexture(suit ? foundationSlotTextureKey(suit) : SLOT_KEY)
+        .setDisplaySize(this.layout.cardWidth, this.layout.cardHeight);
+    });
     this.stockInfoText.setText(
       state.stock.length > 0 ? `${state.stock.length} cartas` : state.waste.length > 0 ? "Reciclar" : "",
     );
@@ -655,8 +663,8 @@ export class GameScene extends Phaser.Scene {
       if (isValidMove(state, source, target)) targets.push(target);
     }
 
-    for (const suit of SUITS) {
-      const target: MoveTarget = { kind: "foundation", suit };
+    for (let slot = 0; slot < state.foundationSlots.length; slot += 1) {
+      const target: MoveTarget = { kind: "foundation", slot };
       if (isValidMove(state, source, target)) targets.push(target);
     }
 
@@ -671,7 +679,7 @@ export class GameScene extends Phaser.Scene {
   private targetRect(target: MoveTarget): Rect {
     const state = this.controller.state;
     const { cardWidth, cardHeight, tableauY } = this.layout;
-    if (target.kind === "foundation") return this.layout.foundationRect(target.suit);
+    if (target.kind === "foundation") return this.layout.foundationRect(target.slot);
 
     const column = state.tableau[target.column];
     const topY = column.length > 0
