@@ -7,7 +7,7 @@ export const SLOT_KEY = "card-slot";
 export const RECYCLE_SLOT_KEY = "card-slot-recycle";
 export const FELT_BG_KEY = "felt-bg";
 
-const TEXTURE_SCALE = 2;
+const TEXTURE_SCALE = 3;
 const RED = "#c62828";
 const BLACK = "#1f2933";
 const FACE_BG = "#fdfdf8";
@@ -23,7 +23,7 @@ export function foundationSlotTextureKey(suit: Suit): string {
 export function ensureTextures(scene: Phaser.Scene): void {
   if (scene.textures.exists(CARD_BACK_KEY)) return;
 
-  addCanvasTexture(scene, FELT_BG_KEY, BOARD_WIDTH, BOARD_HEIGHT, drawFeltBackground);
+  addCanvasTexture(scene, FELT_BG_KEY, BOARD_WIDTH, BOARD_HEIGHT, drawFeltBackground, 1);
   addCanvasTexture(scene, CARD_BACK_KEY, CARD_WIDTH, CARD_HEIGHT, drawCardBack);
   addCanvasTexture(scene, SLOT_KEY, CARD_WIDTH, CARD_HEIGHT, drawEmptySlot);
   addCanvasTexture(scene, RECYCLE_SLOT_KEY, CARD_WIDTH, CARD_HEIGHT, drawRecycleSlot);
@@ -53,14 +53,15 @@ function addCanvasTexture(
   width: number,
   height: number,
   draw: (ctx: CanvasRenderingContext2D) => void,
+  scale: number = TEXTURE_SCALE,
 ): void {
   if (scene.textures.exists(key)) return;
   const canvas = document.createElement("canvas");
-  canvas.width = width * TEXTURE_SCALE;
-  canvas.height = height * TEXTURE_SCALE;
+  canvas.width = width * scale;
+  canvas.height = height * scale;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  ctx.scale(TEXTURE_SCALE, TEXTURE_SCALE);
+  ctx.scale(scale, scale);
   draw(ctx);
   scene.textures.addCanvas(key, canvas);
 }

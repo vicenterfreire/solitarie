@@ -11,7 +11,7 @@ A pasta assets/ bruta permanece local (gitignored) e nunca e commitada.
 """
 
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
@@ -28,23 +28,29 @@ T1_ROW_BY_SUIT = {"clubs": 0, "spades": 1, "diamonds": 2, "hearts": 3}
 T1_BACK_COL, T1_BACK_ROW = 13, 0
 
 T2_FOLDER_BY_SUIT = {"clubs": "club", "diamonds": "diamond", "hearts": "heart", "spades": "spade"}
-T2_SIZE = (100, 144)
+T2_NATIVE_SIZE = (100, 144)
+# Fonte e 100x144 (arte suave); 2x do tabuleiro (104:146) com Lanczos + unsharp leve fica bem mais nitido.
+T2_TARGET_SIZE = (208, 292)
 
 T4_SUFFIX_BY_SUIT = {"clubs": "C", "spades": "P", "diamonds": "D", "hearts": "H"}
 T4_LABEL_BY_RANK = {1: "A", 11: "J", 12: "Q", 13: "K", **{r: str(r) for r in range(2, 11)}}
+# Os PNGs locais de Theme4 (190x270) sao blocos 5x5 exatos da pixel art nativa 38x54.
+# Exportar em 38x54 com NEAREST permite ao Phaser amostrar os pixels reais (sem dupla quantizacao).
+T4_NATIVE_SIZE = (38, 54)
 
 T6_CODE_BY_SUIT = {"clubs": "c", "diamonds": "d", "hearts": "h", "spades": "s"}
 T6_CODE_BY_RANK = {1: "a", 11: "j", 12: "q", 13: "k", **{r: str(r) for r in range(2, 11)}}
 
 T3_PREFIX_BY_SUIT = {"clubs": "Clovers", "diamonds": "Tiles", "hearts": "Hearts", "spades": "Pikes"}
 T3_LABEL_BY_RANK = {1: "A", 11: "Jack", 12: "Queen", 13: "King", **{r: str(r) for r in range(2, 11)}}
-T3_TARGET_SIZE = (104, 146)
+# Originais de Theme3 tem 655x930: exportar em 312x438 (3x) evita upscale borrado no Phaser.
+T3_TARGET_SIZE = (312, 438)
 T3_BG = (77, 77, 77, 255)
 T3_INK = (255, 85, 85, 255)
 
 T5_ROW_BY_SUIT = {"clubs": 0, "diamonds": 1, "spades": 2, "hearts": 3}
 T5_CELL_W, T5_CELL_H = 100, 144
-T5_TARGET_SIZE = (104, 146)
+T5_TARGET_SIZE = (208, 292)
 
 
 def theme1_tile(suit: str, rank: int) -> Image.Image:
@@ -63,23 +69,35 @@ def theme1_back() -> Image.Image:
     return sheet.crop((x, y, x + T1_CELL_W, y + T1_CELL_H))
 
 
+def theme2_export(im: Image.Image) -> Image.Image:
+    resized = im.resize(T2_TARGET_SIZE, Image.Resampling.LANCZOS)
+    return resized.filter(ImageFilter.UnsharpMask(radius=1.0, percent=80, threshold=2))
+
+
 def theme2_face(suit: str, rank: int) -> Image.Image:
     folder = T2_FOLDER_BY_SUIT[suit]
     im = Image.open(ASSETS / "Theme2" / folder / f"{rank}_{folder}.png").convert("RGBA")
-    return im if im.size == T2_SIZE else im.resize(T2_SIZE, Image.Resampling.LANCZOS)
+    return theme2_export(im)
 
 
 def theme2_back() -> Image.Image:
-    return Image.open(ASSETS / "Theme2" / "card back" / "card_back.png").convert("RGBA")
+    im = Image.open(ASSETS / "Theme2" / "card back" / "card_back.png").convert("RGBA")
+    return theme2_export(im)
+
+
+def theme4_export(im: Image.Image) -> Image.Image:
+    if im.size != T4_NATIVE_SIZE:
+        return im.convert("RGBA").resize(T4_NATIVE_SIZE, Image.Resampling.NEAREST)
+    return im.convert("RGBA")
 
 
 def theme4_face(variant: str, suit: str, rank: int) -> Image.Image:
     path = ASSETS / "Theme4" / variant / f"{T4_LABEL_BY_RANK[rank]}-{T4_SUFFIX_BY_SUIT[suit]}.png"
-    return Image.open(path).convert("RGBA")
+    return theme4_export(Image.open(path))
 
 
 def theme4_back(variant: str) -> Image.Image:
-    return Image.open(ASSETS / "Theme4" / variant / "BACK.png").convert("RGBA")
+    return theme4_export(Image.open(ASSETS / "Theme4" / variant / "BACK.png"))
 
 
 def theme6_face(suit: str, rank: int) -> Image.Image:
@@ -100,21 +118,42 @@ def theme3_face(suit: str, rank: int) -> Image.Image:
 def theme3_back() -> Image.Image:
     # Theme3 local package has no back card; synthesize one in the same coral/dark style.
     w, h = T3_TARGET_SIZE
+    s = w / 104.0
+    stroke = max(1, round(s))
     im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(im)
-    draw.rounded_rectangle((0, 0, w - 1, h - 1), radius=8, fill=T3_BG, outline=T3_INK, width=2)
-    draw.rounded_rectangle((5, 5, w - 6, h - 6), radius=6, outline=T3_INK, width=1)
+    draw.rounded_rectangle(
+        (0, 0, w - 1, h - 1),
+        radius=round(8 * s),
+        fill=T3_BG,
+        outline=T3_INK,
+        width=max(2, round(2 * s)),
+    )
+    draw.rounded_rectangle(
+        (round(5 * s), round(5 * s), round(w - 6 * s), round(h - 6 * s)),
+        radius=round(6 * s),
+        outline=T3_INK,
+        width=stroke,
+    )
     # Simple geometric diamond pattern.
-    for y in range(14, h - 14, 14):
-        for x in range(10, w - 10, 14):
-            diamond = [(x, y - 4), (x + 4, y), (x, y + 4), (x - 4, y)]
-            draw.polygon(diamond, outline=T3_INK)
+    step = round(14 * s)
+    half = round(4 * s)
+    for y in range(round(14 * s), h - round(14 * s), step):
+        for x in range(round(10 * s), w - round(10 * s), step):
+            diamond = [(x, y - half), (x + half, y), (x, y + half), (x - half, y)]
+            draw.line(diamond + [diamond[0]], fill=T3_INK, width=stroke)
     # Center emblem.
     cx, cy = w // 2, h // 2
-    draw.rectangle((cx - 10, cy - 14, cx + 10, cy + 14), outline=T3_INK, width=2)
-    draw.line((cx - 10, cy - 14, cx + 10, cy + 14), fill=T3_INK, width=1)
-    draw.line((cx + 10, cy - 14, cx - 10, cy + 14), fill=T3_INK, width=1)
+    hw, hh = round(10 * s), round(14 * s)
+    draw.rectangle((cx - hw, cy - hh, cx + hw, cy + hh), outline=T3_INK, width=max(2, round(2 * s)))
+    draw.line((cx - hw, cy - hh, cx + hw, cy + hh), fill=T3_INK, width=stroke)
+    draw.line((cx + hw, cy - hh, cx - hw, cy + hh), fill=T3_INK, width=stroke)
     return im
+
+
+def theme5_export(im: Image.Image) -> Image.Image:
+    resized = im.resize(T5_TARGET_SIZE, Image.Resampling.LANCZOS)
+    return resized.filter(ImageFilter.UnsharpMask(radius=1.0, percent=70, threshold=2))
 
 
 def theme5_face(suit: str, rank: int) -> Image.Image:
@@ -124,7 +163,7 @@ def theme5_face(suit: str, rank: int) -> Image.Image:
     x = col * T5_CELL_W
     y = row * T5_CELL_H
     card = sheet.crop((x, y, x + T5_CELL_W, y + T5_CELL_H))
-    return card.resize(T5_TARGET_SIZE, Image.Resampling.LANCZOS)
+    return theme5_export(card)
 
 
 def theme5_back() -> Image.Image:
@@ -134,7 +173,7 @@ def theme5_back() -> Image.Image:
     x = col * T5_CELL_W
     y = row * T5_CELL_H
     card = sheet.crop((x, y, x + T5_CELL_W, y + T5_CELL_H))
-    return card.resize(T5_TARGET_SIZE, Image.Resampling.LANCZOS)
+    return theme5_export(card)
 
 
 def export_theme(theme_id: str, face, back) -> None:

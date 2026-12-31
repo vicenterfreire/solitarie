@@ -4,6 +4,7 @@ import { Card, GameState, MoveSource, MoveTarget, SUITS, cardId } from "../model
 import { GameClock, formatDuration } from "../services/GameClock";
 import { GameController } from "../services/GameController";
 import { CardView } from "../view/CardView";
+import { applyDisplayResolution, watchDisplayResolution } from "../view/displayResolution";
 import {
   BoardLayout,
   FOUNDATION_SLOT_COUNT,
@@ -126,6 +127,8 @@ export class GameScene extends Phaser.Scene {
       onSelect: (themeId) => this.setCardTheme(themeId),
     });
     this.themeSelector.layout(this.layout.width, this.layout.height);
+    applyDisplayResolution(this);
+    const unwatchDisplayResolution = watchDisplayResolution(() => this.handleResize());
     this.bindInput();
 
     this.time.addEvent({ delay: 500, loop: true, callback: () => this.refreshTimerText() });
@@ -134,6 +137,7 @@ export class GameScene extends Phaser.Scene {
     this.unsubscribe = this.controller.subscribe((state) => this.syncFromState(state));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.handleResize, this);
+      unwatchDisplayResolution();
       this.unsubscribe?.();
       this.unsubscribe = null;
     });
@@ -391,6 +395,7 @@ export class GameScene extends Phaser.Scene {
     this.positionWinOverlay();
     this.themeSelector.layout(this.layout.width, this.layout.height);
     this.syncFromState(this.controller.state);
+    applyDisplayResolution(this);
   }
 
   private startNewGame(): void {
