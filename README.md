@@ -4,7 +4,7 @@ Jogo clássico de **Paciência (Klondike — compra de 1 carta)** feito com **Ty
 
 **Jogar online:** https://vicenterfreire.github.io/solitarie/
 
-O tema padrão (**Clássico**) desenha as cartas proceduralmente via Canvas 2D em alta resolução, e há **6 temas extras em sprites** (extraídos de pacotes de cartas) selecionáveis no botão **Tema** — veja [ADR-009](docs/DECISIONS.md#adr-009--temas-de-cartas-com-skins-em-png-e-tema-clássico-procedural) e os [créditos](#créditos-dos-temas-de-cartas).
+O tema padrão (**Clássico**) desenha as cartas proceduralmente via Canvas 2D em alta resolução, e há **8 temas extras em sprites** (extraídos de pacotes de cartas, 9 opções no total) selecionáveis no botão **Tema** — veja [ADR-009](docs/DECISIONS.md#adr-009--temas-de-cartas-com-skins-em-png-e-tema-clássico-procedural), [ADR-010](docs/DECISIONS.md#adr-010---inclusão-dos-temas-3-e-5-e-correção-de-hitarea-dos-botões) e os [créditos](#créditos-dos-temas-de-cartas).
 
 ---
 
@@ -12,13 +12,14 @@ O tema padrão (**Clássico**) desenha as cartas proceduralmente via Canvas 2D e
 
 ### Regras
 - Objetivo: mover as 52 cartas para as **4 fundações** (canto superior direito), formando sequências do **Ás ao Rei** de cada naipe.
+- **Posições de fundação livres:** qualquer naipe pode começar em **qualquer um dos 4 espaços** do topo. Ao colocar o primeiro Ás num espaço, ele fica reservado àquele naipe (indicado pela marca d'água no espaço) e cada naipe ocupa um único espaço; duplo clique, **Dica** e auto-move escolhem automaticamente o espaço certo.
 - **Tableau (7 colunas):** empilhe cartas em ordem decrescente alternando cores (ex.: 7 vermelho sobre 8 preto).
 - **Coluna vazia:** aceita apenas um **Rei** (ou pilha iniciada por um Rei).
 - **Estoque (canto superior esquerdo):** clique para comprar 1 carta para o descarte. Quando acabar, clique no espaço vazio do estoque para reciclar o descarte.
 - Cartas viradas para baixo são **reveladas automaticamente** quando ficam expostas no topo da coluna.
 
 ### Recursos da interface
-- **Tela cheia responsiva:** o tabuleiro ocupa **100% da largura e da altura** da janela (sem barras laterais), redistribuindo colunas e ajustando o tamanho das cartas automaticamente ao tamanho da tela ou ao redimensionar.
+- **Tela cheia responsiva e nítida (HiDPI):** o tabuleiro ocupa **100% da largura e da altura** da janela (sem barras laterais), redistribuindo colunas e ajustando o tamanho das cartas automaticamente ao tamanho da tela ou ao redimensionar. Em telas com escala do sistema acima de 100% (ex.: Windows a 125% / 150%, Retina), o jogo renderiza no **framebuffer físico nativo** (`devicePixelRatio`), com texturas de alta densidade e fontes em resolução elevada, em vez de esticar uma imagem em pixels CSS.
 - **Cronômetro de partida:** exibe o tempo decorrido (`Tempo: MM:SS`) no topo e o tempo final na tela de vitória. Zera em **Novo jogo**, não é afetado por **Desfazer** e **pausa ao vencer**.
 - **Temas de cartas:** botão **Tema** (ou tecla `T`) abre um seletor com preview e crédito de cada opção: **Clássico** (procedural), **Tema 1** (pixel minimalista), **Tema 2** (contorno clássico), **Tema 3** (coral escuro), **Tema 4 Claro**, **Tema 4 Escuro**, **Tema 5** (Cute Cards), **Tema 6 (verso azul)** e **Tema 6 (verso vermelho)**. Trocar de tema mantém a partida, o histórico de Desfazer e o cronômetro intactos, e a escolha fica salva no navegador (`localStorage`).
 
@@ -45,7 +46,7 @@ A lógica do jogo é **100% pura** e não importa Phaser:
 - `src/model/` — baralho, tipos e regras de Klondike (funções imutáveis simples).
 - `src/services/GameController.ts` — estado atual, histórico de **Desfazer** e notificação de mudanças.
 - `src/services/GameClock.ts` — cronômetro puro da partida e formatação de duração.
-- `src/view/` — posicionamento responsivo (`layout.ts` e `headerLayout.ts`, puros e testados), texturas Canvas do tema Clássico (`textures.ts`), registro puro de temas (`themes.ts`), carregamento/filtros de skins (`themeTextures.ts`), modal seletor (`ThemeSelector.ts`), `CardView` e botões (`ui.ts`).
+- `src/view/` — posicionamento responsivo (`layout.ts` e `headerLayout.ts`, puros e testados), texturas Canvas do tema Clássico (`textures.ts`), registro puro de temas (`themes.ts`), carregamento/filtros de skins (`themeTextures.ts`), adaptador de resolução física HiDPI (`displayResolution.ts`, sem import de runtime do Phaser e testado em Node), modal seletor (`ThemeSelector.ts`), `CardView` e botões (`ui.ts`).
 - `src/scenes/GameScene.ts` — ponte entre input/Phaser e o `GameController`.
 
 Leia também:
@@ -62,9 +63,8 @@ Os sprites dos temas em PNG ficam versionados em `public/themes/<id>/` (52 faces
 - **Clássico:** desenho procedural em Canvas 2D feito no próprio projeto (`src/view/textures.ts`) — sem assets externos.
 - **Tema 6 (verso azul e verso vermelho):** arte de **magory** — [magory.itch.io](https://magory.itch.io) (Tomasz Kucza); paleta **[endesga-32](https://lospec.com/palette-list/endesga-32)**; fonte **Pixuf** de **erytau** (conforme `readme.txt` original do pacote).
 - **Tema 1, Tema 2, Tema 4 (Claro e Escuro):** extraídos de pacotes de imagens fornecidos localmente na pasta `assets/` (`Theme1.png`, `Theme2/`, `Theme4/`). Esses pacotes **não incluem arquivo de licença nem nome de autor** nos arquivos originais — se você for redistribuir este repositório comercialmente, confirme os termos dos autores originais desses três pacotes.
-- **Pacotes não incluídos:**
-  - *Theme5* foi excluído porque sua licença (`assets/Theme5/README.txt`) proíbe redistribuir os arquivos.
-  - *Theme3* foi excluído por usar a mesma cor coral nos 4 naipes (preto/vermelho indistinguíveis) e não ter verso próprio.
+- **Tema 3 (Coral escuro):** faces extraídas de `assets/Theme3/black/` (monocromáticas coral/escuro — naipes preto/vermelho têm baixo contraste entre si) e verso sintetizado por `scripts/prepare-theme-assets.py` (o pacote local não traz verso). Pacote fornecido localmente sem arquivo de licença/autor identificável; incluído por pedido explícito do usuário.
+- **Tema 5 (Cute Cards) — aviso de licença:** arte de **Dani Maccari** — [dani-maccari.itch.io](https://dani-maccari.itch.io/) (`assets/Theme5/CuteCards.png`), com atribuição exibida no seletor de temas. Sua licença (`assets/Theme5/README.txt`) permite uso pessoal/comercial com atribuição e edição, mas **proíbe redistribuir, reempacotar ou revender os assets, mesmo modificados (inclusive NFTs)**. Os PNGs estão incluídos em `public/themes/theme5/` **exclusivamente por pedido explícito do usuário deste repositório**; antes de redistribuir este repositório, forká-lo publicamente ou publicá-lo comercialmente, remova `public/themes/theme5/` (ou obtenha autorização do autor).
 
 ### Regenerar os PNGs a partir de `assets/` (opcional)
 
