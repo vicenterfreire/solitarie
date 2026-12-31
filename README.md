@@ -20,7 +20,7 @@ O tema padrão (**Clássico**) desenha as cartas proceduralmente via Canvas 2D e
 ### Recursos da interface
 - **Tela cheia responsiva:** o tabuleiro ocupa **100% da largura e da altura** da janela (sem barras laterais), redistribuindo colunas e ajustando o tamanho das cartas automaticamente ao tamanho da tela ou ao redimensionar.
 - **Cronômetro de partida:** exibe o tempo decorrido (`Tempo: MM:SS`) no topo e o tempo final na tela de vitória. Zera em **Novo jogo**, não é afetado por **Desfazer** e **pausa ao vencer**.
-- **Temas de cartas:** botão **Tema** (ou tecla `T`) abre um seletor com preview e crédito de cada opção: **Clássico** (procedural), **Tema 1** (pixel minimalista), **Tema 2** (contorno clássico), **Tema 4 Claro**, **Tema 4 Escuro**, **Tema 6 (verso azul)** e **Tema 6 (verso vermelho)**. Trocar de tema mantém a partida, o histórico de Desfazer e o cronômetro intactos, e a escolha fica salva no navegador (`localStorage`).
+- **Temas de cartas:** botão **Tema** (ou tecla `T`) abre um seletor com preview e crédito de cada opção: **Clássico** (procedural), **Tema 1** (pixel minimalista), **Tema 2** (contorno clássico), **Tema 3** (coral escuro), **Tema 4 Claro**, **Tema 4 Escuro**, **Tema 5** (Cute Cards), **Tema 6 (verso azul)** e **Tema 6 (verso vermelho)**. Trocar de tema mantém a partida, o histórico de Desfazer e o cronômetro intactos, e a escolha fica salva no navegador (`localStorage`).
 
 ### Controles
 | Ação | Mouse / Toque | Teclado |

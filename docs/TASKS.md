@@ -54,6 +54,10 @@ Cada task tem escopo pequeno e um critério objetivo de pronto ("Done"). Use est
   - Escopo: PNGs processados em `public/themes/<id>/` (53 por tema) via `scripts/prepare-theme-assets.py` (`assets/` no `.gitignore`), módulo puro `src/view/themes.ts` (chaves, URLs com `BASE_URL`, créditos, parse de preferência), `src/view/themeTextures.ts` (preload + filtro `NEAREST`/`LINEAR`), `src/view/headerLayout.ts` puro (4 botões sem sobreposição), modal `src/view/ThemeSelector.ts` (botão **Tema**, tecla `T`, `Esc`), persistência em `localStorage` e créditos/licenças documentados (excluídos Theme5 por licença e Theme3 por naipes monocromáticos/sem verso).
   - Pronto quando: `npm test` e `npm run build` passam; no navegador (dev e build com `base = "/solitarie/"`) os 7 temas aplicam face/verso corretos nas 52 cartas sem 404, preservam partida/undo/cronômetro, bloqueiam atalhos com o modal aberto, persistem após reload e não sobrepõem o header nem saem da tela entre 280 px e 1920 px.
 
+- [x] **T20. Inclusão dos Temas 3 e 5 + correção de botões bugados**
+  - Escopo: adicionados `theme3` (coral escuro, faces `black/`, verso sintetizado pelo script por ausência no pacote) e `theme5` (Cute Cards de Dani Maccari, com atribuição; licença do pacote proíbe redistribuição/reempacotamento/resale — aviso documentado). Correção de hitArea de `Container` (`Rectangle(w/2,h/2,w,h)`), ação em `pointerup` com press válido, reset de interação, blocker do modal fechando só quando press/release ocorrem fora do painel, e reposicionamento do header quando `moves/timer` mudam.
+  - Pronto quando: `npm test` e `npm run build` passam; seletor mostra 9 temas; Theme3/Theme5 carregam faces/verso corretos; botões/linhas respondem no local visual correto (1600x900) sem clique vazando para o tabuleiro.
+
 ## Backlog opcional (futuras iterações — não fazer sem demanda / YAGNI)
 - [ ] **T12. Modo Draw-3 opcional** (configuração no `GameController`, sem alterar UI principal de forma complexa).
 - [ ] **T13. Persistência de partida em `localStorage`** (salvar snapshot serializável de `GameState` + restaurar no boot).

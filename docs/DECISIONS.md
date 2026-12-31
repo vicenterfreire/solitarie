@@ -119,8 +119,7 @@ Registro leve das decisões importantes e seus trade-offs. Formato inspirado em 
     | `theme4-dark` | `assets/Theme4/dark/` | Tema 4 · Escuro | `NEAREST` |
     | `theme6-blue` | `assets/Theme6/` com verso `back1.png` | Tema 6 · Verso azul | `NEAREST` |
     | `theme6-red` | `assets/Theme6/` com verso `back2.png` | Tema 6 · Verso vermelho | `NEAREST` |
-  - **Theme5 excluído:** `assets/Theme5/README.txt` (Dani Maccari) proíbe explicitamente redistribuir os arquivos — publicar os PNGs no repositório/`dist` violaria a licença.
-  - **Theme3 excluído:** as 4 pintas são monocromáticas na mesma tinta coral `(255, 85, 85)` (preto/vermelho indistinguíveis, prejudicando a leitura das regras de alternância de cor) e o pacote não tem verso próprio.
+  - **Theme5/Theme3 (estado original deste ADR):** inicialmente excluídos (Theme5 por licença de não redistribuição; Theme3 por monocromia coral/sem verso). **A ADR-010 registra a decisão posterior explícita do usuário de incluí-los**, com atribuição e avisos de licença/origem.
   - **Créditos e origem:** Theme6 exige atribuição conforme `readme.txt` — arte de **magory** (`magory.itch.io`, Tomasz Kucza), paleta **endesga-32** e fonte **Pixuf** de **erytau**; exibida no modal quando um tema Theme6 está selecionado e registrada no `README.md`. Theme1, Theme2 e Theme4 não trazem arquivo de licença/autor nos arquivos originais (foram fornecidos localmente em `assets/`), fato também registrado no `README.md`.
 - **Decisão (assets e URLs):**
   - Os PNGs finais são **versionados em `public/themes/<id>/`** (o Vite copia `public/` para `dist/` sem passar pelo bundler), com **nomes uniformes** `<suit>-<rank>.png` (`suit` ∈ `clubs|diamonds|hearts|spades`, `rank` ∈ `1..13`) e `back.png` — 53 arquivos por tema, **6 × 53 = 318 PNGs (~310 KiB no total)**.
@@ -139,3 +138,19 @@ Registro leve das decisões importantes e seus trade-offs. Formato inspirado em 
   - Enquanto o modal está aberto (`themeSelector.isOpen`), `onPointerDown` e o handler global de teclado ignoram ações de jogo (`Z`, `N`, `H`, `Espaço` não disparam jogadas atrás do modal); `Escape` fecha o modal. Ao abrir, qualquer arraste em andamento é cancelado (`cancelDrag()`).
   - Escolher um tema apenas atualiza `this.cardTheme`, re-sincroniza as `CardView`s existentes via `syncFromState(this.controller.state)` e salva a preferência em `localStorage` (`"solitarie:cardTheme"`, leitura/escrita com `try/catch` para ambientes com storage bloqueado). **Não** reinicia a partida, **não** limpa o undo e **não** altera o cronômetro (`GameClock`).
 - **Consequências:** O visual padrão continua idêntico ao procedural original para quem não trocar de tema; o bundle JS cresce pouco (imagens ficam estáticas em `public/`), o deploy continua 100% estático funcionando em qualquer subcaminho e a lógica de temas/posicionamento de header permanece testável em Node sem browser.
+
+
+## ADR-010 - Inclusão dos temas 3 e 5 e correção de hitArea dos botões
+
+- **Contexto:** Pedido explícito do usuário para incluir Theme3 e Theme5 no seletor e corrigir botões "bugados" (hit area deslocada, principalmente em 1600x900/fullscreen).
+- **Decisão (temas):**
+  - **Theme3 (`theme3`, "Tema 3 · Coral escuro", `pixelArt: false`)**: faces vindas de `assets/Theme3/black/` (`<Suit>_<Rank>_black.png`, 655x930, monocromático coral `(255,85,85)` sobre fundo escuro `(77,77,77)`), redimensionadas para `104x146` (LANCZOS). O pacote local não traz verso nem metadados de licença/autor identificáveis; o `back.png` é sintetizado pelo `scripts/prepare-theme-assets.py` no mesmo estilo (fundo escuro + moldura/padrão geométrico coral). O trade-off de legibilidade preto/vermelho permanece (naipes monocromáticos), aceito por pedido explícito do usuário.
+  - **Theme5 (`theme5`, "Tema 5 · Cute Cards", `pixelArt: false`)**: faces/verso recortados de `assets/Theme5/CuteCards.png` (100x144 por célula; linhas 0..3 = clubs/diamonds/spades/hearts; colunas 0..12 = A,2..10,J,Q,K). Verso oficial usado: `row=2, col=14` (padrão geométrico). Redimensionado para `104x146` (LANCZOS).
+  - **Licença/atribuição Theme5:** `assets/Theme5/README.txt` (Dani Maccari, https://dani-maccari.itch.io/) permite uso pessoal/comercial com atribuição e edição, mas **proíbe redistribuir/reempacotar/revender os assets, mesmo modificados (inclui NFTs)**. A inclusão foi feita por pedido explícito do usuário; o crédito é exibido no modal e registrado no README. Antes de redistribuir/publicar comercialmente, revisar essa condição.
+  - **Assets:** `public/themes/theme3/` e `public/themes/theme5/` (53 PNGs cada), gerados por `scripts/prepare-theme-assets.py`. `assets/` continua gitignored/não commitado.
+- **Decisão (bugs de input/UI):**
+  - Causa raiz: `Phaser.GameObjects.Container` usa `displayOrigin = size/2` no hit-test de área geométrica; com filhos desenhados em `(0,0)-(w,h)` a hitArea correta é `new Phaser.Geom.Rectangle(w/2, h/2, w, h)`. Usar `(0,0,w,h)` deslocava o clique.
+  - Botões (`ui.ts`) e linhas do seletor (`ThemeSelector.ts`) agora usam hitArea centralizada, disparam ação em `pointerup` apenas após press válido no mesmo alvo (botão esquerdo), e limpam estado hover/pressed em `pointerout`/disable/close.
+  - O backdrop do modal só fecha em `pointerup` quando press e release ocorreram fora de `panelScreenRect` (evita fechar ao clicar área vazia dentro do painel).
+  - `GameScene` reposiciona o header quando `moves`/`timer` mudam e reseta interações dos botões ao abrir o seletor.
+- **Consequências:** Cliques voltam a corresponder ao visual dos botões; temas 3/5 ficam disponíveis com fallback/preload igual aos demais; risco de licenciamento do Theme5 fica explicitamente documentado.
